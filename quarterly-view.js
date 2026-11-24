@@ -18,7 +18,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const Q_KEY = /^(\d{4})Q([1-4])$/;
   function qIdx(q) { const m = Q_KEY.exec(q || ''); return m ? Number(m[1]) * 4 + Number(m[2]) - 1 : NaN; }
   function qFromIdx(i) { return Math.floor(i / 4) + 'Q' + (i % 4 + 1); }
@@ -29,10 +29,15 @@
   function minQ(list) { const s = sortQ(list || []); return s.length ? s[0] : null; }
   function qRange(a, b) { const out = []; if (!a || !b) return out; for (let i = qIdx(a); i <= qIdx(b); i++) out.push(qFromIdx(i)); return out; }
 
-  // tickers do calendário/CVM/Yahoo → tickers da página (os do Stock Guide)
-  const ALIAS = { VALE: 'VALE3', GMEX: 'GMEXICOB', AURA33: 'AUGO', AURA: 'AUGO' };
+  // tickers do calendário/CVM/Yahoo/links velhos → tickers da página (os do Stock Guide). Quem manda é o cadastro
+  // único (company-registry.js, window.IBBACo); a lista abaixo é só a reserva para quando ele não carregou (testes).
+  // ⚠️ Era { VALE: 'VALE3', … }: quando o Stock Guide renomeou VALE3 → VALE (21/10/2026), a Vale sumiu da página.
+  const ALIAS = { VALE3: 'VALE', AURA33: 'AUGO', AURA: 'AUGO', GMEX: 'GMEXICOB' };
+  function registry() { return (typeof globalThis !== 'undefined' && globalThis.IBBACo) || null; }
   function normTicker(t) {
     if (!t) return null;
+    const reg = registry(), viaReg = reg && reg.sg(t);
+    if (viaReg) return viaReg;
     const s = String(t).trim().toUpperCase().replace(/\.(SA|MX|SN|TO|L|AX|NYSE)$/, '');
     return ALIAS[s] || s;
   }
@@ -98,10 +103,20 @@
       return out(id, LABEL.adj_ebitda, vals, src, (m && m.unit) || money, (m && m.ccy) || ccy, 'flow', 'money', { flags: (m && m.flags) || {} });
     }
     if (id === 'net_income') {
+      // lucro = o oficial (filed) quando ele está na moeda da empresa; senão, o do modelo. UMA fonte por série:
+      // trimestre em que o formulário não informa o lucro dos acionistas (a empresa não dividiu do dos
+      // minoritários) fica 'nd' — "not disclosed" — e NÃO é completado com o modelo (seria outra definição).
       const f = filedVals(co, 'ni'), m = co.byKey.net_income, vals = {}, src = {};
-      const usaFiled = f.ccy === ccy && Object.keys(f.vals).length > 0;
-      if (usaFiled) Object.keys(f.vals).forEach(function (q) { vals[q] = f.vals[q]; src[q] = 'filed'; });
-      if (m) Object.keys(m.vals).forEach(function (q) { if (vals[q] == null) { vals[q] = m.vals[q]; src[q] = 'model'; } });
+      const temFiled = Object.keys(co.filedBy || {}).some(function (q) { const r = co.filedBy[q]; return r && (r.ni != null || r.nic != null); });
+      const fccy = f.ccy || (Object.values(co.filedBy || {})[0] || {}).ccy || null;
+      const usaFiled = temFiled && fccy === ccy;
+      if (usaFiled) {
+        Object.keys(co.filedBy).forEach(function (q) {
+          const r = co.filedBy[q];
+          if (r && r.ni != null && isFinite(Number(r.ni))) { vals[q] = Number(r.ni); src[q] = 'filed'; }
+          else if (r && r.nic != null) src[q] = 'nd';
+        });
+      } else if (m) Object.keys(m.vals).forEach(function (q) { vals[q] = m.vals[q]; src[q] = 'model'; });
       return out(id, LABEL.net_income, vals, src, money, ccy, 'flow', 'money');
     }
     if (id === 'revenue' || id === 'net_debt') {
@@ -356,7 +371,7 @@
         KLBN11: { fam: 'pulp',     num: 'pulp.ebitda', den: 'pulp.vol', note: 'Pulp segment EBITDA ÷ pulp sales volume' },
         COPEC:  { fam: 'pulp',     num: 'pulp.ebitda', den: 'pulp.vol', note: 'Arauco pulp EBITDA ÷ pulp sales volume' },
         CMPC:   { fam: 'pulp',     num: 'pf.ebitda',   den: 'pulp.vol', note: 'Celulosa segment EBITDA (pulp + forestry) ÷ pulp sales volume' },
-        VALE3:  { fam: 'iron_ore', num: 'fines.ebitda', den: 'ferrous.vol.fines', note: 'Iron ore fines EBITDA ÷ fines sales volume' },
+        VALE:   { fam: 'iron_ore', num: 'fines.ebitda', den: 'ferrous.vol.fines', note: 'Iron ore fines EBITDA ÷ fines sales volume' },
         CMIN3:  { fam: 'iron_ore', num: 'adj_ebitda',  den: 'vol', note: 'Adjusted EBITDA ÷ iron ore sales volume (single-product company)' },
         AUGO:   { fam: 'gold',     key: 'ebitda_oz',    note: 'EBITDA per GEO sold (model)' }
       }
@@ -365,7 +380,7 @@
       label: 'Cash margin per unit', kind: 'price',
       cos: {
         SCCO:  { fam: 'copper', px: 'px.copper', cost: 'cash_cost_net', to: 'USD/t', note: 'Realized copper price − operating cash cost net of by-product credits (lb converted to t)' },
-        VALE3: { fam: 'copper', px: 'px.copper', cost: 'copper.cash_cost_t', note: 'Realized copper price − copper unit cash cost' },
+        VALE:  { fam: 'copper', px: 'px.copper', cost: 'copper.cash_cost_t', note: 'Realized copper price − copper unit cash cost' },
         AUGO:  { fam: 'gold',   px: 'px', cost: 'cash_cost', note: 'Realized GEO price − cash cost per GEO' },
         SUZB3: { fam: 'pulp',   px: 'pulp.px', cost: 'pulp.cash_cost_t', note: 'Pulp realized price − cash cost ex-downtime' },
         CMPC:  { fam: 'pulp',   px: 'pulp.px.bhkp', cost: 'pulp.cash_cost_t.bhkp', note: 'BHKP realized price − BHKP cash cost' },
@@ -462,7 +477,8 @@
   }
 
   // ── endereço do Build ─────────────────────────────────────────────────────────
-  // camada = {co, key, tf, ax, ty} → 'VALE3:px.fines:lvl:L:line'; índice = ':@IRON_ORE_62:…' (sem empresa)
+  // camada = {co, key, tf, ax, ty} → 'VALE:px.fines:lvl:L:line'; índice = ':@IRON_ORE_62:…' (sem empresa).
+  // Link velho com outro nome da empresa (VALE3, de antes de 21/10) é traduzido pelo cadastro ao abrir.
   const TF = ['lvl', 'yoy', 'qoq', 'idx', 'ltm'];
   function encodeLayers(layers) {
     return (layers || []).map(function (l) { return [l.co || '', l.key || '', l.tf || 'lvl', l.ax === 'R' ? 'R' : 'L', l.ty === 'bar' ? 'bar' : 'line'].join(':'); }).join('~');
@@ -470,7 +486,7 @@
   function decodeLayers(s) {
     return String(s || '').split('~').map(function (p) {
       const a = p.split(':'); if (a.length < 2 || !a[1]) return null;
-      return { co: a[0] || null, key: a[1], tf: TF.indexOf(a[2]) >= 0 ? a[2] : 'lvl', ax: a[3] === 'R' ? 'R' : 'L', ty: a[4] === 'bar' ? 'bar' : 'line' };
+      return { co: a[0] ? normTicker(a[0]) : null, key: a[1], tf: TF.indexOf(a[2]) >= 0 ? a[2] : 'lvl', ax: a[3] === 'R' ? 'R' : 'L', ty: a[4] === 'bar' ? 'bar' : 'line' };
     }).filter(Boolean).slice(0, 8);
   }
   // séries × trimestres (histórico inteiro), para o Excel do Build e do Compare
@@ -495,9 +511,17 @@
       aoa.push([s.label || s.key, unitLabel(s.unit), s.calc ? SRC_TXT.calc : SRC_TXT.model].concat(qs.map(function (q) { return s.vals[q] == null ? '' : s.vals[q]; })));
     });
     const ccy = (Object.values(co.filedBy || {})[0] || {}).ccy || 'BRL';
-    [['rev', 'Net revenue'], ['ebitda', 'EBITDA (accounting)'], ['ni', 'Net income'], ['nd', 'Net debt']].forEach(function (p) {
+    // lucro dos acionistas (n.d. onde o formulário não divide) e o consolidado, este só quando difere em algum trimestre
+    const rows = [['rev', 'Net revenue'], ['ebitda', 'EBITDA (accounting)'], ['ni', 'Net income to shareholders'], ['nd', 'Net debt']];
+    if (Object.values(co.filedBy || {}).some(function (r) { return r && r.nic != null && (r.ni == null || Math.abs(Number(r.nic) - Number(r.ni)) > 0.05); }))
+      rows.splice(3, 0, ['nic', 'Net income incl. minorities (consolidated)']);
+    rows.forEach(function (p) {
       const f = filedVals(co, p[0]);
-      if (Object.keys(f.vals).length) aoa.push([p[1] + ' — as filed', unitLabel(MONEY_UNIT[f.ccy || ccy]), SRC_TXT.filed].concat(qs.map(function (q) { return f.vals[q] == null ? '' : f.vals[q]; })));
+      if (Object.keys(f.vals).length) aoa.push([p[1] + ' — as filed', unitLabel(MONEY_UNIT[f.ccy || ccy]), SRC_TXT.filed].concat(qs.map(function (q) {
+        if (f.vals[q] != null) return f.vals[q];
+        const r = co.filedBy[q];
+        return p[0] === 'ni' && r && r.nic != null ? 'n.d.' : '';
+      })));
     });
     if ((co.notes || []).length) {
       aoa.push([]); aoa.push(['Notes']);

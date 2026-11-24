@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded',_syncThemeIcon);
 <!-- ── Stock Guide: SheetJS (gera/parseia o Excel do mesh) + lib compartilhada ── -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="stock-guide-lib.js"></script>
+<script src="company-registry.js"></script>
 <script src="quarterly-lib.js"></script>
 <script>
 const SUPA_URL = 'https://mmhkqkpjrvyxovpihnio.supabase.co'
@@ -2160,7 +2161,9 @@ async function sgModelCommit(){
 // tem robô, o número do release digitado aqui.
 let _sgq={ items:[], filed:null, fx:null, fxErr:null, gold:{}, ack:{} };
 let _sgqAnnId=null, _sgqAnns=[];
-const SGQ_ALIAS={AURA33:'AUGO'};
+// nome do robô da CVM (VALE3, AURA33) → o do Stock Guide (VALE, AUGO): o cadastro único manda; a lista é a reserva
+const SGQ_ALIAS={AURA33:'AUGO',VALE3:'VALE'};
+function sgqTicker(t){ return (window.IBBACo&&IBBACo.sg(t))||SGQ_ALIAS[t]||t; }
 const SGQ_ST={active:'✅ ativa', superseded:'substituída', reverted:'revertida', staging:'em envio', aborted:'abortada'};
 const SGQ_KIND={event:'evento', break:'quebra de série', stoppage:'parada', adjustment:'ajuste'};
 function sgqEsc(v){ return v==null?'':String(v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
@@ -2186,7 +2189,7 @@ function loadSGQuarterly(){
 async function sgqFiled(){
   if(_sgq.filed) return _sgq.filed;
   const by={}; const {data,error}=await sbAuth.rpc('get_quarterly_kpis');
-  if(!error) (data||[]).forEach(r=>{ const co=SGQ_ALIAS[r.company]||r.company, div=(r.scale||'MIL')==='MIL'?1000:1;
+  if(!error) (data||[]).forEach(r=>{ const co=sgqTicker(r.company), div=(r.scale||'MIL')==='MIL'?1000:1;
     [['rev','net_revenue'],['ni','net_income'],['ebitda','ebitda']].forEach(([f,c])=>{ if(r[c]==null) return;
       const d=by[co]=by[co]||{}; const s=d[f]=d[f]||{ccy:r.currency||'BRL',vals:{}};
       s.vals[r.quarter]=Math.round(Number(r[c])/div*1000)/1000; }); });

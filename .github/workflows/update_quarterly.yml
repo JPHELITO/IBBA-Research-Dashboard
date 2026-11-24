@@ -60,7 +60,7 @@ jobs:
 
       - name: Testes dos robôs (fixtures reais da CVM e da SEC)
         id: testes
-        run: python -m pytest tests/test_quarterly.py tests/test_quarterly_sec.py -q
+        run: python -m pytest tests/test_quarterly.py tests/test_quarterly_sec.py tests/test_company_registry.py -q
 
       - name: CVM — ITR/DFP, ações e PTAX
         run: |

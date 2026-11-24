@@ -1,6 +1,10 @@
 -- =============================================================================
 -- QUARTERLY v2 — página própria de resultados trimestrais (quarterly.html)
 --
+-- ⚠️ 24/11/2026 (Company Hub, etapa 0): admin/supabase_company_registry.sql REDEFINE _q_filed_ticker e as 3
+--    leituras (get_quarterly_boot/_company/_metric: + 'nic', a ponte pelo cadastro único). Se rodar ESTE arquivo de
+--    novo, rode aquele em seguida — senão a Vale sai do Quarterly outra vez.
+--
 -- Rodar no SQL Editor do Supabase (projeto mmhkqkpjrvyxovpihnio). IDEMPOTENTE: pode rodar de novo.
 -- REQUER (já rodados antes): supabase_admin_schema.sql (is_admin) · supabase_config_schema.sql
 --   (dashboard_flags) · supabase_stock_guide.sql + _v2_upload (stock_guide_companies com base_ccy)

@@ -1095,7 +1095,7 @@
   // e frete/t + % CFR (no 2Q26 a fórmula do modelo lê a coluna do 3Q26E). Rótulo repete muito (Nickel,
   // Copper, Fines) → seção + after/nth. A CVM é em R$: a receita confere × PTAX, com folga de conversão.
   MANIFESTS.push({
-    id: 'VALE3', v: 1, file: /^Vale_Quarterly_Model/i,
+    id: 'VALE', v: 1, file: /^Vale_Quarterly_Model/i,        // = ticker do Stock Guide (era VALE3 até o renomear de 21/10/2026)
     required: ['revenue', 'adj_ebitda'],
     sheets: [{
       name: /^Preview Model$/, layout: 'cols', labelCol: 'B', unitCol: 'C', headerRow: 4, firstCol: 'D', firstQ: '2021Q1',

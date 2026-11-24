@@ -282,7 +282,7 @@ window.__RUN__=async function(){
   ok('blocos: rótulo diferente num bloco (linha desalinhada) bloqueia', has(o,'block_row_mismatch','block'), codes(o));
 
   const FILES={'Gerdau_Quarterly_Model_3Q26.xlsx':'GGBR4','Usiminas_Quarterly_Model_3Q26.xlsx':'USIM5','CSN_Quarterly_Model_3Q26.xlsx':'CSNA3',
-    'Ternium Model Itaú BBA 3Q26.xlsx':'TX','Vale_Quarterly_Model_3Q26.xlsx':'VALE3','CMIN_Quartely_Model_3Q26.xlsx':'CMIN3','Aura_Model_3Q26.xlsx':'AUGO',
+    'Ternium Model Itaú BBA 3Q26.xlsx':'TX','Vale_Quarterly_Model_3Q26.xlsx':'VALE','CMIN_Quartely_Model_3Q26.xlsx':'CMIN3','Aura_Model_3Q26.xlsx':'AUGO',
     'Preview Template (SCCO + GMEX) - 3Q26.xlsx':'SCCO,GMEXICOB','Suzano_Quarterly_Model_3Q26.xlsx':'SUZB3','Klabin_Quarterly_Model_3Q26.xlsx':'KLBN11',
     'Irani_Quarterly_Model_3Q26.xlsx':'RANI3','CMPC_Quarterly_Model_3Q26.xlsx':'CMPC','Copec_Quarterly_Model_3Q26.xlsx':'COPEC'};
   Object.entries(FILES).forEach(([f,ids])=>ok('detecta '+f, QL.detect(f).map(m=>m.id).join()===ids, QL.detect(f).map(m=>m.id).join()));

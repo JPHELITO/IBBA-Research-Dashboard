@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>company-registry — cadastro único</title>
+<body><pre id="out">rodando…</pre><script>
+/* Confere o cadastro único das empresas (company-registry.js, window.IBBACo) sem Supabase:
+     · qualquer nome acha a empresa (Stock Guide, robô da CVM, B3, Yahoo, notícias; com e sem sufixo de bolsa);
+     · o nome VIGENTE de cada sistema (VALE no Stock Guide, VALE3 no robô) e a regressão do sumiço da Vale (21/10);
+     · o banco só ACRESCENTA (um renomear vira apelido novo; nada some do embutido) e a falha de rede não derruba.
+   Os dados vêm de _shared/company_registry.json (o teste Python confere que o JS está em sincronia com ele).
+   Como rodar: servir o repo (config `dash`, porta 8123) e abrir /tests/test_company_registry.html. */
+const R=[], ok=(n,c,d='')=>R.push((c?'PASS':'FAIL')+' · '+n+(d?'  ['+d+']':''));
+window.__RUN__=async function(){
+  R.length=0;
+  try{ localStorage.removeItem('ibba_co_registry_v1'); }catch(e){}
+  new Function(await (await fetch('/company-registry.js?v='+Date.now())).text())();
+  const C=window.IBBACo;
+  ok('as 20 cobertas + 2 holdings', C.list().length===22 && C.list({covered:true}).length===20, C.list().length);
+  ok('qualquer nome acha a Vale', ['VALE','VALE3','vale3','VALE3.SA','vale'].every(x=>C.of(x)==='vale'));
+  ok('Aura: AUGO, AURA33, AURA33.SA e a ficha AURA', ['AUGO','AURA33','AURA33.SA','AURA'].every(x=>C.of(x)==='aura'));
+  ok('Gerdau pelas duas classes e pela ADR', C.of('GGBR3')==='gerdau' && C.of('GGBR4.SA')==='gerdau' && C.of('GGB')==='gerdau');
+  ok('nome com sufixo que não está cadastrado cai sem o sufixo', C.of('KLBN4.SA')==='klabin' && C.of('GGBR3.SA')==='gerdau');
+  ok('desconhecido = null (nunca chuta)', C.of('XPTO3')===null && C.of('')===null && C.of(null)===null);
+  ok('nome vigente por sistema', C.alias('vale','sg')==='VALE' && C.alias('vale','filed')==='VALE3' && C.alias('aura','yahoo')==='AUGO');
+  ok('regressão de 21/10: o robô diz VALE3, a página diz VALE', C.sg('VALE3')==='VALE' && C.sg('AURA33')==='AUGO' && C.sg('CMIN3.SA')==='CMIN3');
+  ok('holding sem Stock Guide: acha a empresa, sem ticker de página', C.of('BRAP4')==='bradespar' && C.sg('BRAP4')===null);
+  ok('busca restrita a um sistema', C.of('VALE3','filed')==='vale' && C.of('VALE','filed')===null);
+  ok('apelidos de um sistema, na ordem (o 1º é o vigente)', C.aliases('usiminas','b3').join()==='USIM5,USIM3,USIM6');
+  ok('ficha completa e cópia (mexer nela não estraga o cadastro)', (()=>{ const c=C.company('irani'); c.name='X'; return C.company('irani').name==='Irani' && c.cvm_code==='002429'; })());
+  ok('notícias: a ficha do classificador', C.of('LUNDIN MINING')==='lundin' && C.of('SOUTHERN COPPER')==='scco');
+
+  // o banco acrescenta um renomear (o gatilho do SQL): nome novo vigente, o antigo continua achando
+  const db={companies:[{co:'vale',aliases:{sg:['VALEX','VALE','VALE3']}},{co:'nova',name:'Nova',covered:true,order:30,aliases:{sg:['NOVA3'],filed:[],b3:[],yahoo:[],news:[]}}]};
+  ok('merge: renomear vira vigente e nada some', C._merge(db) && C.sg('VALE3')==='VALEX' && C.of('VALE')==='vale' && C.alias('vale','filed')==='VALE3' && C.of('NOVA3')==='nova' && C.list().length===23);
+  C._reset();
+  ok('reset volta ao embutido', C.sg('VALE3')==='VALE' && C.list().length===22);
+
+  // refresh: sem cliente, com erro e com dado — nunca derruba
+  ok('refresh sem cliente = false', (await C.refresh(null))===false);
+  ok('refresh com erro do banco = false e cadastro intacto', (await C.refresh({rpc:async()=>({error:{message:'x'}})}))===false && C.sg('VALE3')==='VALE');
+  ok('refresh com rede caída = false', (await C.refresh({rpc:async()=>{ throw new Error('net'); }}))===false);
+  ok('refresh com dado = true e guarda 1 dia', (await C.refresh({rpc:async()=>({data:db})}))===true && C.sg('VALE3')==='VALEX' && !!localStorage.getItem('ibba_co_registry_v1'));
+  C._reset();
+  ok('cópia guardada é usada sem ir ao banco', (await C.refresh({rpc:async()=>{ throw new Error('não deveria chamar'); }}))===true && C.sg('VALE3')==='VALEX');
+  try{ localStorage.removeItem('ibba_co_registry_v1'); }catch(e){}
+  C._reset();
+
+  const pass=R.filter(x=>x.startsWith('PASS')).length, fail=R.length-pass;
+  document.getElementById('out').textContent=(fail?'❌ ':'✅ ')+pass+'/'+R.length+' PASS\n\n'+R.join('\n');
+  return {pass, fail, total:R.length};
+};
+window.__RUN__();
+</script>

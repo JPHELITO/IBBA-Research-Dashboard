@@ -30,7 +30,8 @@ function readHash() {
   const h = location.hash.replace(/^#/, ''), i = h.indexOf('?');
   const path = (i < 0 ? h : h.slice(0, i)).split('/'), p = new URLSearchParams(i < 0 ? '' : h.slice(i + 1));
   S.view = ['board', 'co', 'cmp', 'build'].includes(path[0]) ? path[0] : 'board';
-  if (S.view === 'co' && path[1]) S.co = decodeURIComponent(path[1]).toUpperCase();
+  // qualquer nome da empresa abre a página dela (link velho #co/VALE3 → VALE): o cadastro único traduz
+  if (S.view === 'co' && path[1]) S.co = QV.normTicker(decodeURIComponent(path[1]));
   if (S.view === 'cmp' && path[1]) S.metric = decodeURIComponent(path[1]);
   S.ccy = p.get('ccy') === 'usd' ? 'usd' : 'rep';
   S.basis = p.get('basis') === 'ltm' ? 'ltm' : 'q';
@@ -38,7 +39,7 @@ function readHash() {
   if (/^\d{4}Q[1-4]$/.test(p.get('q') || '')) S.q = p.get('q');
   if (['lvl', 'yoy', 'qoq', 'idx'].includes(p.get('mode'))) S.mode = p.get('mode');
   if (['line', 'bar'].includes(p.get('ct'))) S.ctype = p.get('ct');
-  if (p.get('cos')) S.sel = p.get('cos').split(',').filter(Boolean);
+  if (p.get('cos')) S.sel = p.get('cos').split(',').filter(Boolean).map(QV.normTicker);
   if (p.get('s')) S.layers = QV.decodeLayers(p.get('s'));
 }
 function writeHash() {
@@ -153,7 +154,9 @@ function chgCell(v, kind) {
 }
 // P = número do filed que ocupa o lugar do modelo (receita/dívida depois do corte). No lucro o filed é a
 // fonte oficial, não preliminar → quem chama passa prelim=false.
+const ND_TIP = 'Not disclosed: the filing does not split net income between shareholders and minority interests. Consolidated net income is in the as-filed rows.';
 function valCell(s, q, kind, prelim) {
+  if (s && s.src && s.src[q] === 'nd') return '<span class="flat" title="' + ND_TIP + '">n.d.</span>';
   if (!s || s.vals[q] == null) return '—';
   const p = prelim !== false && s.src && s.src[q] === 'filed' ? '<span class="tag p" title="As filed with the CVM/SEC — preliminary until the company model is updated">P</span>' : '';
   return QV.fmt(s.vals[q], kind) + p;
@@ -439,8 +442,9 @@ function groupOf(s) {
 function renderCompanyTable(co, qs) {
   const list = (co.series || []).slice().sort((a, b) => groupOf(a) - groupOf(b) || (a.ord || 0) - (b.ord || 0));
   const head = '<thead><tr><th>Series</th>' + qs.map(q => '<th>' + QV.qShort(q) + '</th>').join('') + '</tr></thead>';
-  const row = (label, unit, vals, tagHtml, flags, kind) => '<tr><td class="lab" title="' + esc(label) + '">' + esc(label) + '<span class="u">' + esc(QV.unitLabel(unit)) + '</span>' + (tagHtml || '') + '</td>' +
-    qs.map(q => '<td>' + (vals[q] == null ? '<span class="flat">—</span>' : QV.fmt(vals[q], kind) + (flags && flags[q] === 'analyst_adj' ? '<span class="tag adj" title="Adjusted by the Itaú BBA analyst in the model">adj.</span>' : '')) + '</td>').join('') + '</tr>';
+  // ndBy (só na linha do lucro "as filed"): trimestre sem a divisão do lucro mostra n.d., não um travessão mudo
+  const row = (label, unit, vals, tagHtml, flags, kind, ndBy) => '<tr><td class="lab" title="' + esc(label) + '">' + esc(label) + '<span class="u">' + esc(QV.unitLabel(unit)) + '</span>' + (tagHtml || '') + '</td>' +
+    qs.map(q => '<td>' + (vals[q] == null ? (ndBy && ndBy[q] && ndBy[q].nic != null ? '<span class="flat" title="' + ND_TIP + '">n.d.</span>' : '<span class="flat">—</span>') : QV.fmt(vals[q], kind) + (flags && flags[q] === 'analyst_adj' ? '<span class="tag adj" title="Adjusted by the Itaú BBA analyst in the model">adj.</span>' : '')) + '</td>').join('') + '</tr>';
   let body = '', g = -1;
   list.forEach(s => {
     const gi = groupOf(s);
@@ -449,16 +453,21 @@ function renderCompanyTable(co, qs) {
     const x = money ? inCcy(Object.assign({ id: s.key, kind: k, agg: s.agg }, s)) : s;
     body += row(s.label || s.key, x.unit, x.vals, s.calc ? '<span class="tag calc" title="Calculated by Itaú BBA from reported figures">IBBA calc</span>' : '', s.flags, k);
   });
-  const f = [['rev', 'Net revenue — as filed'], ['ebitda', 'EBITDA — accounting, as filed'], ['ni', 'Net income — as filed']];
+  // lucro dos acionistas e, logo abaixo, o consolidado (com os minoritários) — só quando os dois diferem em algum
+  // trimestre (empresa sem minoritários teria duas linhas iguais)
+  const f = [['rev', 'Net revenue — as filed'], ['ebitda', 'EBITDA — accounting, as filed'], ['ni', 'Net income to shareholders — as filed']];
+  if (Object.values(co.filedBy || {}).some(r => r && r.nic != null && (r.ni == null || Math.abs(Number(r.nic) - Number(r.ni)) > 0.05)))
+    f.push(['nic', 'Net income incl. minorities (consolidated) — as filed']);
   const fccy = (Object.values(co.filedBy || {})[0] || {}).ccy;
   if (fccy) {
     body += '<tr><td class="sec-h" colspan="' + (qs.length + 1) + '">As filed with the CVM/SEC (' + esc(CCY_SHORT[fccy] || fccy) + ' mn)</td></tr>';
     f.forEach(([fld, lab]) => { const vals = {}; Object.keys(co.filedBy).forEach(q => { if (co.filedBy[q][fld] != null) vals[q] = Number(co.filedBy[q][fld]); });
-      if (Object.keys(vals).length) body += row(lab, fccy + '_mn', vals, '', null, 'money'); });
+      if (Object.keys(vals).length) body += row(lab, fccy + '_mn', vals, '', null, 'money', fld === 'ni' ? co.filedBy : null); });
   }
   $('c-table').innerHTML = head + '<tbody>' + body + '</tbody>';
   const w = $('c-table').parentElement; w.scrollLeft = w.scrollWidth;
   $('c-foot').innerHTML = '<b>IBBA calc</b> = computed by Itaú BBA from reported figures (e.g. revenue ÷ volume). <b>adj.</b> = figure adjusted by the analyst in the model. ' +
+    '<b>n.d.</b> = not disclosed: the filing does not split net income between shareholders and minority interests; we do not replace it with another definition. ' +
     'Accounting EBITDA from the filing is shown for reference only and never replaces adjusted EBITDA.' + (S.ccy === 'usd' ? ' US$: flows and unit prices at the average PTAX, balances at the quarter-end rate.' : '');
 }
 
@@ -604,7 +613,7 @@ async function renderCompare() {
 
 // ════════════════════════════ BUILD A CHART ═══════════════════════════════════
 const PRESETS = [
-  { id: 'vale_fines', label: 'Vale — iron ore fines realized price vs 62% Fe index', layers: [{ co: 'VALE3', key: 'px.fines' }, { key: '@IRON_ORE_62' }] },
+  { id: 'vale_fines', label: 'Vale — iron ore fines realized price vs 62% Fe index', layers: [{ co: 'VALE', key: 'px.fines' }, { key: '@IRON_ORE_62' }] },
   { id: 'scco_copper', label: 'Southern Copper — realized copper price vs COMEX', layers: [{ co: 'SCCO', key: 'px.copper' }, { key: '@COPPER' }] },
   { id: 'aura_gold', label: 'Aura — realized GEO price vs COMEX gold', layers: [{ co: 'AUGO', key: 'px' }, { key: '@GOLD' }] },
   { id: 'steel_ebitda_t', label: 'Steel — EBITDA per tonne: Gerdau, CSN, Usiminas, Ternium', layers: [{ co: 'GGBR4', key: 'ue.ebitda_per_unit' }, { co: 'CSNA3', key: 'ue.ebitda_per_unit' }, { co: 'USIM5', key: 'ue.ebitda_per_unit' }, { co: 'TX', key: 'ue.ebitda_per_unit' }] },
@@ -613,7 +622,7 @@ const PRESETS = [
   { id: 'klabin_seg', label: 'Klabin — EBITDA by segment (pulp vs paper & packaging)', layers: [{ co: 'KLBN11', key: 'pulp.ebitda', ty: 'bar' }, { co: 'KLBN11', key: 'pp.ebitda', ty: 'bar' }] },
   { id: 'pp_leverage', label: 'Leverage — Suzano, Klabin, CMPC', layers: [{ co: 'SUZB3', key: 'leverage' }, { co: 'KLBN11', key: 'leverage' }, { co: 'CMPC', key: 'leverage' }] },
   { id: 'steel_margin', label: 'Steel — adj. EBITDA margin, 4 companies', layers: [{ co: 'GGBR4', key: 'margin' }, { co: 'CSNA3', key: 'margin' }, { co: 'USIM5', key: 'margin' }, { co: 'TX', key: 'margin' }] },
-  { id: 'vale_ebitda_px', label: 'Vale — adj. EBITDA (bars) vs fines price (line, right axis)', layers: [{ co: 'VALE3', key: 'adj_ebitda', ty: 'bar' }, { co: 'VALE3', key: 'px.fines', ax: 'R' }] }
+  { id: 'vale_ebitda_px', label: 'Vale — adj. EBITDA (bars) vs fines price (line, right axis)', layers: [{ co: 'VALE', key: 'adj_ebitda', ty: 'bar' }, { co: 'VALE', key: 'px.fines', ax: 'R' }] }
 ];
 function fullLayer(l) { return { co: l.co || null, key: l.key, tf: l.tf || 'lvl', ax: l.ax === 'R' ? 'R' : 'L', ty: l.ty === 'bar' ? 'bar' : 'line' }; }
 // as séries que uma empresa oferece ao Build, agrupadas como na tabela da empresa
@@ -783,7 +792,9 @@ readHash();                                           // antes de qualquer await
     if (!session) { window.location.replace('/login.html'); return; }
     _setAuthCookie(session);
     sbAuth.auth.onAuthStateChange((ev, s) => { if (s && s.access_token) _setAuthCookie(s); else if (ev === 'SIGNED_OUT') { document.cookie = 'sb-access-token=; Max-Age=0; Path=/'; window.location.replace('/login.html'); } });
-    const boot = await rpc('get_quarterly_boot', { p_last: 20 });
+    // o cadastro único (company-registry.js) junta os apelidos do banco em paralelo — sem ele, vale a cópia embutida
+    const [boot] = await Promise.all([rpc('get_quarterly_boot', { p_last: 20 }),
+      window.IBBACo ? window.IBBACo.refresh(sbAuth).catch(() => false) : null]);
     if (!boot || boot.enabled === false) { $('gate').hidden = true; $('denied').hidden = false; return; }
     try { localStorage.setItem('ibba_quarterly_on', '1'); } catch (e) {}
     S.cos = QV.fromBoot(boot); S.fx = boot.fx || {}; S.season = QV.seasonQ(S.cos); S.currentQ = boot.current_q || null;
