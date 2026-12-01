@@ -298,3 +298,57 @@ def test_call_so_no_mz_entra_e_a_sua_continua_mandando():
     sua = {"id": "m", "company": "AUGO", "category_id": "cat-call", "source": None,
            "title": "AUGO | 4Q26 Conference Call", "start_date": "2027-02-26"}
     assert cvm.plan_calendar([], [sua], CATS, D(2026, 12, 1), False, mz)[0] == []
+
+
+# ───────────────────────── hora da call no RELEASE (3T26 reais) ─────────────────────────
+# Esperado = o que o usuário cadastrou à mão (e o que o release diz).
+
+@pytest.mark.parametrize("tk, entrega, data, hora", [
+    ("GGBR4", D(2026, 10, 26), D(2026, 10, 27), "12:00"),   # "27 de outubro (terça-feira) 12:00 BRT"
+    ("KLBN11", D(2026, 10, 28), D(2026, 10, 29), "11:00"),  # "29/10/2026 (5a feira) 11h00 (Brasília)"
+    ("VALE3", D(2026, 10, 29), D(2026, 10, 30), "11:00"),   # NY 10:00 vem antes; vale a de Brasília
+    ("RANI3", D(2026, 10, 30), D(2026, 10, 30), "12:00"),
+    ("SUZB3", D(2026, 11, 5), D(2026, 11, 6), "10:00"),     # "November 6th, 2026"
+    ("AURA33", D(2026, 11, 5), D(2026, 11, 6), "11:00"),    # "11h (Brasília)"
+    ("CSNA3", D(2026, 11, 13), D(2026, 11, 13), "11:30"),   # data ANTES da palavra "Webinar"
+    ("CMIN3", D(2026, 11, 13), D(2026, 11, 13), "10:00"),
+])
+def test_hora_da_call_no_release(tk, entrega, data, hora):
+    t = json.loads(txt("releases_3t26.json"))[tk]
+    assert cvm.call_from_release(t, entrega) == (data, hora)
+
+
+def test_release_sem_hora_nao_chuta_usiminas():
+    t = json.loads(txt("releases_3t26.json"))["USIM5"]
+    assert cvm.call_from_release(t, D(2026, 10, 30)) is None
+
+
+def test_trimestre_do_release():
+    assert cvm.release_period("Resultados 3T26 …", D(2026, 10, 26)) == "3Q26"
+    assert cvm.release_period("sem código", D(2027, 2, 12)) == "4Q26"     # pela data de entrega
+    assert cvm.release_period("sem código", D(2026, 8, 4)) == "2Q26"
+
+
+def test_release_completa_a_hora_e_nao_perde_depois():
+    rel = {"GGBR4.SA": {"4Q26": {"date": D(2027, 2, 24), "time": "12:00", "from": "release",
+                                 "desc": "release of 23/02/2027", "link": "l"}}}
+    dele = {"id": "r", "company": "GGBR4.SA", "category_id": "cat-call", "source": "cvm",
+            "external_id": "cal:GGBR4.SA:2027:call:4Q26", "start_date": "2027-02-24",
+            "start_time": None, "is_visible": True, "title": "GGBR4 | 4Q26 Conference Call"}
+    new, upd, *_ = cvm.plan_calendar([], [dele], CATS, D(2027, 2, 23), False, rel)
+    assert new == [] and upd[0]["start_time"] == "12:00" and upd[0]["all_day"] is False
+    # rodada seguinte, só com o MZ (sem hora) para a mesma data: a hora do release fica
+    com_hora = {**dele, "start_time": "12:00:00", "description": "x release"}
+    mz = {"GGBR4.SA": {"4Q26": {"date": D(2027, 2, 24), "time": None, "desc": "y", "link": "l"}}}
+    new, upd, *_ = cvm.plan_calendar([], [com_hora], CATS, D(2027, 2, 23), False, mz)
+    assert new == [] and upd == []
+
+
+def test_a_sua_sem_hora_recebe_aviso_e_nao_e_mexida():
+    rel = {"VALE": {"3Q26": {"date": D(2026, 10, 30), "time": "11:00", "from": "release",
+                             "desc": "r", "link": "l"}}}
+    sua = {"id": "m", "company": "VALE", "category_id": "cat-call", "source": None,
+           "title": "VALE | 3Q26 Conference Call", "start_date": "2026-10-30", "start_time": None}
+    new, upd, _r, div = cvm.plan_calendar([], [sua], CATS, D(2026, 10, 29), False, rel)
+    assert new == [] and upd == []
+    assert div == [("VALE", "3Q26 call (horário)", "2026-10-30 sem hora", "2026-10-30 11:00")]
