@@ -172,6 +172,14 @@ REGISTRY: list[dict] = [
               "resultado) com data e hora, e o Calendário de Eventos Corporativos de cada "
               "empresa (calls, reuniões públicas, AGO; ITR/DFP só da CSN). 2×/dia; nunca "
               "sobrescreve evento manual nem com cadeado. Só as empresas brasileiras + Aura."),
+    dict(key="foreign_events", label="Eventos das estrangeiras", sector="live",
+         db="supabase", table="exec_calendar_events", cadence="live",
+         fresh_col="updated_at", how_pulled="mixed", confidence="medium",
+         auto=True, stale_min=64800,
+         note="Calls, releases, investor days e assembleias das estrangeiras: TMX Money (HBM, LUN, "
+              "CS, ERO, ARA), calendário de RI MZ (Ternium, Copec), site da CMPC, Southern Copper, "
+              "Grupo México (PDF do convite) e ASX (Viridis). Hora convertida p/ Brasília. 2×/dia; "
+              "nunca sobrescreve evento manual nem com cadeado."),
 ]
 
 # ── texto p/ o CLIENTE (página "Data" da dashboard — inglês, sem jargão interno) ────────
@@ -229,6 +237,9 @@ CLIENT_INFO = {
     "cvm_events":        ("Company events (CVM)",
                           "Investor days, results calls and shareholder meetings announced by the covered Brazilian companies in their CVM filings.",
                           "Twice a day · CVM publishes with ~1 business day lag"),
+    "foreign_events":    ("Company events (international names)",
+                          "Results calls, release dates, investor days and shareholder meetings of the covered companies listed abroad, from their own announcements.",
+                          "Twice a day"),
     "market_watch":      ("Market Watch (B3 & CVM)",
                           "Securities lending (short interest), buyback programs, insider trading and official filings of the covered companies.",
                           "Lending & filings every 30 min on business days; CVM datasets daily"),
