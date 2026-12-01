@@ -515,6 +515,89 @@ def event_name(assunto: str) -> str:
     return (a[:1].upper() + a[1:])[:80] if a else "Corporate event"
 
 
+# ═══════════════════════ 3b. calendário MZ do site de RI ════════════════════════
+# A MZ hospeda o RI de várias das nossas; o calendário de eventos de cada site lê
+# api.mziq.com/mzevents/events/calendar/<id>/pt-br (público, JSON). O id está no HTML da página
+# "Calendário de eventos" (fmId / COMPANIES[0].id). Medido em 01/12/2026:
+#   • Gerdau, Klabin, Aura: DATA de todas as calls, SEM hora;
+#   • Irani: data E hora (event_starttime "12:00") do webinar de resultados;
+#   • Usiminas: só divulgação de resultados e a reunião pública (sem call no calendário);
+#   • CSN parou em 2022 e CSN Mineração tem 3 eventos → fora; Vale e Suzano não usam MZ.
+# A hora vem do campo event_starttime ou escrita na descrição ("11h00", "10:00"); o site é
+# brasileiro, então a hora é a de Brasília.
+MZ_IDS = {
+    "GGBR4.SA": "21e1d193-5cab-456d-8bb8-f00a49a43c1c",   # ri.gerdau.com
+    "KLBN11.SA": "1c41fa99-efe7-4e72-81dd-5b571f5aa376",  # ri.klabin.com.br
+    "USIM5.SA": "5dcf459c-823d-4c02-ac4b-a2aa54a63486",   # ri.usiminas.com
+    "RANI3.SA": "516eff19-62b9-464f-af20-6d866d6fefd5",   # ri.irani.com.br
+    "AUGO": "7e088be0-b725-4cba-ab5e-4969a4ac92af",       # auraminerals.com/investidores
+}
+MZ_PAGE = {"GGBR4.SA": "https://ri.gerdau.com/servicos-de-ri/calendario-de-eventos/",
+           "KLBN11.SA": "https://ri.klabin.com.br/para-o-investidor/calendario-ri/",
+           "USIM5.SA": "https://ri.usiminas.com/servicos-de-ri/agenda-de-ri/",
+           "RANI3.SA": "https://ri.irani.com.br/servicos-aos-investidores/calendario-de-eventos/",
+           "AUGO": "https://www.auraminerals.com/investidores/eventos/"}
+_MZ_CALL = re.compile(r"confer[eê]ncia|webinar|webcast|conference call|earnings call|"
+                      r"\bcall\b|teleconfer|videoconfer", re.I)
+_MZ_NOT_CALL = re.compile(r"investment conference|confer[eê]ncia de commodities|\bitaú\b|"
+                          r"\bsafra\b|\bbtg\b|\bbofa\b|\bjp ?morgan\b|\bmorgan stanley\b|"
+                          r"\bgoldman\b|\bubs\b|\bbradesco\b|\bsantander\b|\bxp\b", re.I)
+
+
+def mz_period(desc: str, d: dt.date) -> str | None:
+    """'3T26' / '3Q26' / 'Q3 2026' / 'Resultados do 2025' (= 4Q25) → '3Q26'."""
+    m = re.search(r"\b([1-4])\s*[TQ]\s*(\d{2})\b", desc)
+    if m:
+        return f"{m.group(1)}Q{m.group(2)}"
+    m = re.search(r"\bQ([1-4])\s*(\d{4})\b", desc)
+    if m:
+        return f"{m.group(1)}Q{m.group(2)[2:]}"
+    m = re.search(r"\b(?:do|of|full[ -]year|ano(?: de)?)\s+(\d{4})\b", desc, re.I)
+    if m and d.year == int(m.group(1)) + 1 and d.month <= 4:
+        return f"4Q{m.group(1)[2:]}"
+    return None
+
+
+def mz_calls(ticker: str, rows: list, today: dt.date) -> dict:
+    """Linhas do calendário MZ → {'3Q26': {date, time, desc, link}} (só calls de resultado)."""
+    out = {}
+    for r in rows if isinstance(rows, list) else []:
+        desc = _clean(r.get("descricao"))
+        try:
+            d = dt.datetime.strptime(r.get("data") or "", "%m/%d/%Y").date()
+        except ValueError:
+            continue
+        if d < today or not _MZ_CALL.search(desc) or _MZ_NOT_CALL.search(desc):
+            continue
+        if (r.get("type") or "").startswith("divulgacao") and not re.search(r"call|confer|webinar|webcast", desc, re.I):
+            continue
+        per = mz_period(desc, d)
+        if not per:
+            continue
+        hora = None
+        st = (r.get("event_starttime") or "").strip()
+        m = re.match(r"^(\d{1,2}):(\d{2})", st) or re.search(r"\b(\d{1,2})\s*[h:]\s*(\d{2})?\b(?!\s*/)", desc)
+        if m and 6 <= int(m.group(1)) <= 22:
+            hora = f"{int(m.group(1)):02d}:{int(m.group(2) or 0):02d}"
+        out.setdefault(per, {"date": d, "time": hora, "desc": desc, "link": MZ_PAGE.get(ticker, "")})
+    return out
+
+
+def fetch_mz(today: dt.date) -> dict:
+    out = {}
+    for ticker, cid in MZ_IDS.items():
+        try:
+            r = requests.get(f"https://api.mziq.com/mzevents/events/calendar/{cid}/pt-br",
+                             headers=UA, timeout=30)
+            r.raise_for_status()
+            calls = mz_calls(ticker, r.json(), today)
+            if calls:
+                out[ticker] = calls
+        except Exception as e:
+            print(f"{LOG} MZ {ticker}: falhou ({e}) — sigo sem ele.")
+    return out
+
+
 # ═══════════════════════ 4. Supabase ═════════════════════════════════════════
 
 def _hdr(extra: dict | None = None) -> dict:
@@ -600,9 +683,15 @@ def _manual(e: dict) -> bool:
 
 
 def plan_calendar(cals: list[tuple[str, dict, dict]], existing: list, cats: dict,
-                  today: dt.date, hidden: bool):
+                  today: dt.date, hidden: bool, mz: dict | None = None):
     """cals = [(ticker, calendário lido, linha da CVM)] →
-       (novos, atualizar, ocultar, divergências)."""
+       (novos, atualizar, ocultar, divergências).
+
+    `mz` = calls do calendário MZ do site de RI ({ticker: {'3Q26': {date, time, desc}}}): é o
+    calendário vivo da empresa, então a DATA e a HORA de lá mandam na call do mesmo trimestre;
+    e call que só está no MZ (Aura, que não manda calendário à CVM; trimestres que a Klabin e
+    a Irani não põem lá) entra com a mesma chave — nunca duplica."""
+    mz = mz or {}
     new, upd, retire, diverge = [], [], [], []
     by_ext = {e.get("external_id"): e for e in existing if _mine(e)}
     seen: set = set()
@@ -616,59 +705,77 @@ def plan_calendar(cals: list[tuple[str, dict, dict]], existing: list, cats: dict
                 out.append(e)
         return out
 
-    for ticker, cal, row in cals:
-        y = cal["year"]
-        filed = row.get("Data_Entrega") or "?"
-        link = [{"label": "CVM corporate calendar", "url": row.get("Link_Download") or ""}]
-        for it in calendar_items(cal):
-            kind, per, d = it["kind"], it["period"], it["date"]
-            if kind == "earn" and ticker not in EARNINGS_FROM_CVM:
-                continue
-            if kind == "call":
-                ext, cat = f"cal:{ticker}:{y}:call:{per}", cats["call"]
-                title = f"{short(ticker)} | {per} Conference Call"
+    jobs = [(ticker, cal["year"], row, it) for ticker, cal, row in cals for it in calendar_items(cal)]
+    # calls que só existem no MZ entram como itens "sem calendário da CVM"
+    have = {(t, it["period"]) for t, _y, _r, it in jobs if it["kind"] == "call"}
+    for ticker, calls in mz.items():
+        for per, m in calls.items():
+            if (ticker, per) not in have:
+                y = 2000 + int(per[2:]) + (1 if per.startswith("4Q") else 0)   # ano do calendário
+                jobs.append((ticker, y, None, {"kind": "call", "period": per, "date": m["date"],
+                                               "label": "MZ"}))
+
+    for ticker, y, row, it in jobs:
+        filed = (row or {}).get("Data_Entrega") or "?"
+        link = ([{"label": "CVM corporate calendar", "url": row.get("Link_Download") or ""}]
+                if row else [])
+        kind, per, d = it["kind"], it["period"], it["date"]
+        hora = None
+        if kind == "earn" and ticker not in EARNINGS_FROM_CVM:
+            continue
+        if kind == "call":
+            ext, cat = f"cal:{ticker}:{y}:call:{per}", cats["call"]
+            title = f"{short(ticker)} | {per} Conference Call"
+            m = mz.get(ticker, {}).get(per)
+            if m:
+                d, hora = m["date"], m.get("time")
+                link = link + [{"label": "Company IR calendar", "url": m.get("link") or ""}]
+                desc = (f"Results call per the company's IR calendar (\"{m.get('desc')}\")."
+                        + (" Time in Brasília." if hora else " Time not announced yet."))
+            else:
                 desc = (f"Results presentation date from the company's annual corporate events "
                         f"calendar filed with CVM ({filed}). Time not announced yet.")
-            elif kind == "earn":
-                ext, cat = f"cal:{ticker}:{y}:earn:{per}", cats["earn"]
-                title = f"{short(ticker)} | {per} Earnings Release (CVM)"
-                desc = (f"Scheduled filing date of the {'DFP' if per.startswith('4Q') else 'ITR'} "
-                        f"per the company's annual corporate events calendar filed with CVM "
-                        f"({filed}).")
-            elif kind == "agm":
-                ext, cat = f"cal:{ticker}:{y}:agm", cats["pub"]
-                title = f"{short(ticker)} | Annual Shareholders' Meeting (AGM)"
-                desc = (f"Annual General Meeting date per the company's corporate events "
-                        f"calendar filed with CVM ({filed}).")
-            else:
-                ext, cat = f"cal:{ticker}:{y}:meet:{d.isoformat()}", cats["pub"]
-                title = f"{short(ticker)} | Public meeting with analysts ({it['label']})"
-                desc = (f"Public meeting with analysts listed in the company's corporate events "
-                        f"calendar filed with CVM ({filed}).")
-            if not cat or d < today:
+        elif kind == "earn":
+            ext, cat = f"cal:{ticker}:{y}:earn:{per}", cats["earn"]
+            title = f"{short(ticker)} | {per} Earnings Release (CVM)"
+            desc = (f"Scheduled filing date of the {'DFP' if per.startswith('4Q') else 'ITR'} "
+                    f"per the company's annual corporate events calendar filed with CVM "
+                    f"({filed}).")
+        elif kind == "agm":
+            ext, cat = f"cal:{ticker}:{y}:agm", cats["pub"]
+            title = f"{short(ticker)} | Annual Shareholders' Meeting (AGM)"
+            desc = (f"Annual General Meeting date per the company's corporate events "
+                    f"calendar filed with CVM ({filed}).")
+        else:
+            ext, cat = f"cal:{ticker}:{y}:meet:{d.isoformat()}", cats["pub"]
+            title = f"{short(ticker)} | Public meeting with analysts ({it['label']})"
+            desc = (f"Public meeting with analysts listed in the company's corporate events "
+                    f"calendar filed with CVM ({filed}).")
+        if not cat or d < today:
+            continue
+        seen.add(ext)
+        mine = by_ext.get(ext)
+        if mine and mine.get("locked"):
+            continue                               # cadeado: é seu
+        # já tem o seu para (empresa, trimestre)? o robô não cria — e o dele sai
+        if per and kind in ("call", "earn"):
+            man = manual_for(ticker, cat, per)
+            if man:
+                if man[0].get("start_date") != d.isoformat():
+                    diverge.append((short(ticker), f"{per} {kind}", man[0].get("start_date"),
+                                    d.isoformat()))
+                if mine and mine.get("is_visible"):
+                    retire.append(mine)
                 continue
-            seen.add(ext)
-            mine = by_ext.get(ext)
-            if mine and mine.get("locked"):
-                continue                               # cadeado: é seu
-            # já tem o seu para (empresa, trimestre)? o robô não cria — e o dele sai
-            if per and kind in ("call", "earn"):
-                man = manual_for(ticker, cat, per)
-                if man:
-                    if man[0].get("start_date") != d.isoformat():
-                        diverge.append((short(ticker), f"{per} {kind}", man[0].get("start_date"),
-                                        d.isoformat()))
-                    if mine and mine.get("is_visible"):
-                        retire.append(mine)
-                    continue
-            base = {"title": title, "category_id": cat, "start_date": d.isoformat(),
-                    "all_day": True, "company": ticker, "description": desc, "links": link,
-                    "source": SOURCE_TAG, "external_id": ext}
-            if mine:
-                if mine.get("start_date") != d.isoformat() or mine.get("title") != title:
-                    upd.append(base)
-            else:
-                new.append({**base, "is_visible": not hidden})
+        base = {"title": title, "category_id": cat, "start_date": d.isoformat(),
+                "all_day": hora is None, "start_time": hora, "company": ticker,
+                "description": desc, "links": link, "source": SOURCE_TAG, "external_id": ext}
+        if mine:
+            if (mine.get("start_date") != d.isoformat() or mine.get("title") != title
+                    or ((mine.get("start_time") or "")[:5] or None) != hora):
+                upd.append(base)
+        else:
+            new.append({**base, "is_visible": not hidden})
 
     # sumiu do calendário mais novo da empresa (mudou de data/foi retirado) → oculta
     tickers_years = {(t, c["year"]) for t, c, _r in cals}
@@ -808,7 +915,11 @@ def main() -> None:
     print(f"{LOG} {len(rows)} documentos das nossas empresas · {len(cal_rows)} calendário(s) "
           f"anuais · {len(notices)} comunicado(s) de evento nos últimos {NOTICE_LOOKBACK_DAYS} dias")
 
+    mz = fetch_mz(today)
+    print(f"{LOG} calendário MZ: " + (", ".join(f"{short(t)} {len(v)} call(s)" for t, v in mz.items())
+                                      or "nenhuma call futura"))
     fp_src = sorted(f"{_prot(r)}.{r.get('Versao')}" for r in cal_rows + notices)
+    fp_src += sorted(f"{t}|{p}|{v['date']}|{v['time']}" for t, c in mz.items() for p, v in c.items())
     fp = hashlib.sha256("|".join(fp_src).encode()).hexdigest()[:16] + f"|{today}"
     prev = last_fingerprint()
     # A data entra na marca: um evento que "vira passado" não muda nada, mas um dia novo
@@ -822,7 +933,7 @@ def main() -> None:
         print(f"{LOG} não achei as categorias (company_public/conf_call) — abortando.")
         return
     existing = _get("exec_calendar_events",
-                    "select=id,title,company,category_id,start_date,source,external_id,"
+                    "select=id,title,company,category_id,start_date,start_time,source,external_id,"
                     "is_visible,locked&company=not.is.null")
     if existing is None:
         print(f"{LOG} não consegui ler os eventos atuais — abortando sem gravar.")
@@ -839,7 +950,7 @@ def main() -> None:
             print(f"{LOG} calendário sem ano legível: {r.get('Nome_Companhia')}")
             continue
         cals.append((CVM_TO_TICKER[r["Codigo_CVM"].strip()], c, r))
-    new, upd, retire, diverge = plan_calendar(cals, existing, cats, today, a.hidden)
+    new, upd, retire, diverge = plan_calendar(cals, existing, cats, today, a.hidden, mz)
 
     # ── comunicados ──────────────────────────────────────────────────────────
     unread, cancels = [], []
@@ -897,7 +1008,8 @@ def main() -> None:
     timed = [n for n in new if not n["all_day"]]
     allday = [{k: v for k, v in n.items() if k != "start_time"} for n in new if n["all_day"]]
     n_new = push(timed) + push(allday)
-    n_upd = push(upd)
+    # PostgREST exige as MESMAS chaves num lote: com hora e sem hora vão separados
+    n_upd = push([u for u in upd if not u["all_day"]]) +         push([{**u, "start_time": None} for u in upd if u["all_day"]])
     for e in {e["id"]: e for e in retire}.values():
         hide(e["id"])
     save_fingerprint(fp)
