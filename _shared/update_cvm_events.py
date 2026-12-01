@@ -727,7 +727,12 @@ def plan_calendar(cals: list[tuple[str, dict, dict]], existing: list, cats: dict
             ext, cat = f"cal:{ticker}:{y}:call:{per}", cats["call"]
             title = f"{short(ticker)} | {per} Conference Call"
             m = mz.get(ticker, {}).get(per)
-            if m and m.get("from") == "release":
+            if m and m.get("from") == "invite":
+                d, hora = m["date"], m.get("time")
+                link = link + [{"label": "Webinar registration", "url": m.get("link") or ""}]
+                desc = (f"Results call per the company's invitation ({m.get('desc')}); time from the "
+                        f"webinar registration page. Time in Brasília.")
+            elif m and m.get("from") == "release":
                 d, hora = m["date"], m.get("time")
                 link = link + [{"label": "Earnings release (CVM)", "url": m.get("link") or ""}]
                 desc = (f"Results call date and time as stated in the company's earnings release "
@@ -989,6 +994,112 @@ def scan_releases(today: dt.date, force: bool = False) -> tuple[dict, list]:
     return out, prots
 
 
+# ── Usiminas: CONVITE no site de RI + página de inscrição do Zoom ─────────────────────
+# Pedido do usuário (01/12/2026): "agora pega a hora da call da Usiminas também". A Usiminas é a
+# única cujo release NÃO traz a hora, e o calendário MZ dela não lista a call. Medido:
+#  • ela publica no site de RI (file manager da MZ, categoria "central-de-downloads") um PDF
+#    "Convite para live de Resultados 3T25" ~3 semanas antes (3T24 01/10, 3T25 02/10, 1T26 24/04 —
+#    mas NÃO publicou o do 2T26 nem o do 3T26). O texto traz a data, não a hora;
+#  • dentro do PDF há o link de inscrição do Zoom (us06web.zoom.us/webinar/register/WN_…), e a
+#    página do Zoom, enquanto a call não acontece, mostra scheduleTime: ["Oct 30, 2026 12:00 PM"]
+#    (hora de Brasília — 3T26 conferido com o cadastro manual). Depois da call a página diz
+#    "has ended" e some a hora.
+#  • o YouTube não serve: a transmissão é criada na hora da call (publishDate = início).
+FM_API = "https://apicatalog.mziq.com/filemanager/company/{cid}/filter/categories/year/meta"
+INVITES = {"USIM5.SA": ("5dcf459c-823d-4c02-ac4b-a2aa54a63486", ["central-de-downloads"])}
+_INVITE_TITLE = re.compile(r"convite.*?resultados?\s*(?:d[oa]\s+)?([1-4])\s*[TQ]\s*(\d{2})", re.I)
+
+
+def zoom_schedule(html_text: str) -> dt.datetime | None:
+    """Página de inscrição do Zoom → data e hora agendadas (hora local do webinar)."""
+    m = re.search(r'scheduleTime:\s*\[\s*"([^"]+)"', html_text or "")
+    if not m:
+        return None
+    try:
+        return dt.datetime.strptime(m.group(1).strip(), "%b %d, %Y %I:%M %p")
+    except ValueError:
+        return None
+
+
+def pdf_links(pdf: bytes) -> list[str]:
+    import pypdf
+    out = []
+    for p in pypdf.PdfReader(io.BytesIO(pdf)).pages:
+        for a in (p.get("/Annots") or []):
+            act = a.get_object().get("/A")
+            uri = act.get_object().get("/URI") if act else None
+            if uri and str(uri) not in out:
+                out.append(str(uri))
+    return out
+
+
+def invite_call(text: str, links: list[str], published: dt.date, zoom_html_fn) -> tuple | None:
+    """Convite → (data, hora|None, link do Zoom). Data do texto; hora da página do Zoom, só se a
+    data do Zoom bater com a do convite (senão o link é de outra live)."""
+    datas = [d for d, _s, _e in find_dates(text, published.year)
+             if published <= d <= published + dt.timedelta(days=60)]
+    zoom = next((u for u in links if "zoom.us/webinar/register" in u or "zoom.us/j/" in u), None)
+    sched = zoom_schedule(zoom_html_fn(zoom)) if zoom else None
+    if sched and (not datas or sched.date() in datas):
+        return sched.date(), sched.strftime("%H:%M"), zoom
+    if datas:
+        return datas[0], None, zoom
+    return None
+
+
+def _zoom_html(url: str) -> str:
+    try:
+        r = requests.get(url, headers=UA, timeout=30)
+        return r.text if r.ok else ""
+    except Exception:
+        return ""
+
+
+def fetch_invites(today: dt.date) -> dict:
+    """Convites recentes (últimos 60 dias) → {ticker: {per: call}} — só call futura."""
+    import pypdf
+    out = {}
+    for ticker, (cid, categorias) in INVITES.items():
+        docs = []
+        for ano in sorted({today.year, (today + dt.timedelta(days=45)).year}):
+            try:
+                r = requests.post(FM_API.format(cid=cid), timeout=30,
+                                  headers={**UA, "Content-Type": "application/json"},
+                                  data=json.dumps({"year": ano, "categories": categorias,
+                                                   "language": "pt_BR", "published": True}))
+                r.raise_for_status()
+                docs += ((r.json() or {}).get("data") or {}).get("document_metas") or []
+            except Exception as e:
+                print(f"{LOG} convites {short(ticker)} {ano}: falhou ({e})")
+        for d in docs:
+            m = _INVITE_TITLE.search(d.get("file_title") or "")
+            pub = (d.get("file_published_date") or "")[:10]
+            if not m or not pub:
+                continue
+            pub_d = dt.date.fromisoformat(pub)
+            if pub_d < today - dt.timedelta(days=60):
+                continue
+            per = f"{m.group(1)}Q{m.group(2)}"
+            url = d.get("permalink") or d.get("file_url") or ""
+            try:
+                pdf = requests.get(url, headers=UA, timeout=60).content
+                text = re.sub(r"\s+", " ", " ".join((p.extract_text() or "")
+                                                    for p in pypdf.PdfReader(io.BytesIO(pdf)).pages))
+                links = pdf_links(pdf)
+            except Exception as e:
+                print(f"{LOG} convite {short(ticker)} {per}: PDF falhou ({e})")
+                continue
+            got = invite_call(text, links, pub_d, _zoom_html)
+            if not got or got[0] < today:
+                continue
+            dia, hora, zoom = got
+            print(f"{LOG} convite {short(ticker)} {per}: call {dia.strftime('%d/%m')}"
+                  + (f" às {hora}" if hora else " (sem hora no Zoom)"))
+            out.setdefault(ticker, {})[per] = {"date": dia, "time": hora, "from": "invite",
+                                               "desc": d.get("file_title"), "link": zoom or url}
+    return out
+
+
 def merge_calls(base: dict, extra: dict) -> dict:
     """Junta as calls do release por cima das do MZ (o release é o mais recente e tem hora)."""
     for t, calls in extra.items():
@@ -1111,8 +1222,9 @@ def main() -> None:
     mz = fetch_mz(today)
     print(f"{LOG} calendário MZ: " + (", ".join(f"{short(t)} {len(v)} call(s)" for t, v in mz.items())
                                       or "nenhuma call futura"))
+    merge_calls(mz, fetch_invites(today))          # convite + Zoom (Usiminas): por cima do MZ
     rel, rel_prots = scan_releases(today)
-    merge_calls(mz, rel)
+    merge_calls(mz, rel)                            # release: por cima de tudo
     fp_src = sorted(f"{_prot(r)}.{r.get('Versao')}" for r in cal_rows + notices)
     fp_src += sorted(f"{t}|{p}|{v['date']}|{v['time']}" for t, c in mz.items() for p, v in c.items())
     fp = hashlib.sha256("|".join(fp_src).encode()).hexdigest()[:16] + f"|{today}"

@@ -352,3 +352,36 @@ def test_a_sua_sem_hora_recebe_aviso_e_nao_e_mexida():
     new, upd, _r, div = cvm.plan_calendar([], [sua], CATS, D(2026, 10, 29), False, rel)
     assert new == [] and upd == []
     assert div == [("VALE", "3Q26 call (horário)", "2026-10-30 sem hora", "2026-10-30 11:00")]
+
+
+# ───────────────────────── Usiminas: convite + página do Zoom ─────────────────────────
+
+def test_hora_na_pagina_do_zoom_usiminas_3t26():
+    z = txt("zoom_usim_3t26.html")
+    assert cvm.zoom_schedule(z) == dt.datetime(2026, 10, 30, 12, 0)     # = cadastro manual (12h)
+    assert cvm.zoom_schedule("<html>This webinar has ended</html>") is None
+
+
+def test_convite_traz_data_e_o_link_do_zoom():
+    p = os.path.join(FIX, "usim_convite_1t26.pdf")
+    if not os.path.exists(p):
+        pytest.skip("fixture ausente")
+    pdf = open(p, "rb").read()
+    import io as _io
+    import pypdf
+    text = " ".join((pg.extract_text() or "") for pg in pypdf.PdfReader(_io.BytesIO(pdf)).pages)
+    links = cvm.pdf_links(pdf)
+    assert any("zoom.us/webinar/register" in u for u in links)
+    zoom_ok = lambda u: 'scheduleTime: ["Apr 24, 2026 10:00 AM"]'                 # noqa: E731
+    assert cvm.invite_call(text, links, D(2026, 4, 1), zoom_ok)[:2] == (D(2026, 4, 24), "10:00")
+    # Zoom de outra data (link reaproveitado) → fica só a data do convite, sem hora
+    zoom_outro = lambda u: 'scheduleTime: ["Jan 10, 2026 10:00 AM"]'              # noqa: E731
+    assert cvm.invite_call(text, links, D(2026, 4, 1), zoom_outro)[:2] == (D(2026, 4, 24), None)
+
+
+@pytest.mark.parametrize("titulo, per", [
+    ("Convite para live de Resultados 3T25", ("3", "25")),
+    ("Convite para live de Resultados 1T26", ("1", "26")),
+])
+def test_titulo_do_convite(titulo, per):
+    assert cvm._INVITE_TITLE.search(titulo).groups() == per
