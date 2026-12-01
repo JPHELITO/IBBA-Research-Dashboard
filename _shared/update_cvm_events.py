@@ -361,6 +361,11 @@ _PT = "|".join(["janeiro", "fevereiro", "mar[cç]o", "abril", "maio", "junho", "
 _EN = "|".join(m.capitalize() for m in _MES_EN)
 
 _RX_PT = re.compile(rf"\b(\d{{1,2}})\s*(?:º|°|o)?\s+de\s+({_PT})(?:\s+de\s+(\d{{4}}))?", re.I)
+_MES_ES = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6, "julio": 7,
+           "agosto": 8, "septiembre": 9, "setiembre": 9, "octubre": 10, "noviembre": 11,
+           "diciembre": 12}
+# espanhol (Grupo México, CMPC, Copec): "22 de octubre del 2026"
+_RX_ES = re.compile(r"\b(\d{1,2})\s+de\s+(" + "|".join(_MES_ES) + r")(?:\s+(?:de|del)\s+(\d{4}))?\b", re.I)
 _RX_EN1 = re.compile(rf"\b({_EN})\s+(\d{{1,2}})(?:\s*(?:st|nd|rd|th))?\b(?:\s*,?\s*(\d{{4}}))?")
 _RX_EN2 = re.compile(rf"\b(\d{{1,2}})(?:\s*(?:st|nd|rd|th))?\s+(?:of\s+)?({_EN})(?:,?\s+(\d{{4}}))?")
 
@@ -389,6 +394,8 @@ def find_dates(text: str, ref_year: int) -> list[tuple[dt.date, int, int]]:
 
     for m in _RX_PT.finditer(text):
         add(m.group(3), _MES_PT[_fold(m.group(2))], m.group(1), m.start(), m.end())
+    for m in _RX_ES.finditer(text):
+        add(m.group(3), _MES_ES[m.group(2).lower()], m.group(1), m.start(), m.end())
     for m in _RX_EN1.finditer(text):
         add(m.group(3), _MES_EN[m.group(1).lower()], m.group(2), m.start(), m.end())
     for m in _RX_EN2.finditer(text):

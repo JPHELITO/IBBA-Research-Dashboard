@@ -1,4 +1,4 @@
-name: 🏛️ CVM — eventos das empresas (Vale Day, calls, assembleias) → Calendário
+name: 🏛️ Eventos das empresas (CVM + estrangeiras) → Calendário
 
 # Lê a base aberta da CVM (documentos eventuais das companhias) e põe no Executive Calendar:
 #   • avisos de evento ("Vale informa sobre o Vale Day 2026") com data e hora;
@@ -54,7 +54,7 @@ jobs:
         run: pip install requests pypdf pytest
 
       - name: Testes (leitor do calendário e dos comunicados)
-        run: python -m pytest tests/test_cvm_events.py -q
+        run: python -m pytest tests/test_cvm_events.py tests/test_foreign_events.py -q
 
       # O script manda os próprios e-mails (dedup via update_log) e nunca sai != 0.
       - name: Ler a CVM → calendário
@@ -64,6 +64,22 @@ jobs:
           [ "${{ inputs.dry_run }}" = "true" ] && ARGS="$ARGS --dry-run"
           python _shared/update_cvm_events.py $ARGS
 
-      - name: Log update
+      - name: Log update (CVM)
         if: env.CVM_NEW_DATA == 'true'
         run: python _shared/log_update.py "cvm_events" auto "eventos da CVM no calendário"
+
+      # Estrangeiras (01/12/2026): TMX (Hudbay, Lundin, Capstone, Ero, Aclara), calendário de RI
+      # da Ternium e da Copec (MZ), site da CMPC, Southern Copper, Grupo México e ASX (Viridis).
+      # Hora gravada em Brasília. Liberado direto para os clientes (FOREIGN_HIDDEN "false").
+      - name: Ler as estrangeiras → calendário
+        env:
+          FOREIGN_HIDDEN: "false"
+        run: |
+          ARGS="--update"
+          [ "${{ inputs.force }}"   = "true" ] && ARGS="$ARGS --force"
+          [ "${{ inputs.dry_run }}" = "true" ] && ARGS="$ARGS --dry-run"
+          python _shared/update_foreign_events.py $ARGS
+
+      - name: Log update (estrangeiras)
+        if: env.FOREIGN_NEW_DATA == 'true'
+        run: python _shared/log_update.py "foreign_events" auto "eventos das estrangeiras no calendário"
