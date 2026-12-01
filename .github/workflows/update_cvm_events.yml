@@ -51,7 +51,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Instalar dependências
-        run: pip install requests pypdf pytest
+        run: pip install requests pypdf cryptography pytest   # cryptography: PDFs da ASX vêm cifrados (AES)
 
       - name: Testes (leitor do calendário e dos comunicados)
         run: python -m pytest tests/test_cvm_events.py tests/test_foreign_events.py -q
