@@ -1,0 +1,69 @@
+name: 🏛️ CVM — eventos das empresas (Vale Day, calls, assembleias) → Calendário
+
+# Lê a base aberta da CVM (documentos eventuais das companhias) e põe no Executive Calendar:
+#   • avisos de evento ("Vale informa sobre o Vale Day 2026") com data e hora;
+#   • do Calendário de Eventos Corporativos de cada empresa: calls de resultado, reuniões
+#     públicas com analistas, AGO e (só a CSN, que a B3 não cobre) entrega do ITR/DFP.
+# Nunca mexe em evento cadastrado à mão nem em evento com cadeado. Detalhes no topo do
+# _shared/update_cvm_events.py.
+#
+# 2×/dia: a CVM publica o arquivo com ~1 dia útil de atraso e um aviso típico sai 1 semana
+# antes do evento — duas passadas bastam e o cron do GitHub atrasa horas de qualquer jeito.
+# Sem documento novo o robô sai em segundos sem escrever nada. Não commita (só Supabase).
+#
+# ⚠️ Secrets: SUPABASE_URL, SUPABASE_SERVICE_KEY, SMTP_USER, SMTP_PASS (os mesmos do robô da B3).
+
+on:
+  schedule:
+    - cron: "30 11 * * *"     # 08:30 BRT
+    - cron: "30 21 * * *"     # 18:30 BRT
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Reprocessar mesmo sem documento novo"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Só mostrar o que faria, sem gravar"
+        type: boolean
+        default: false
+
+concurrency:
+  group: cvm-events
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SMTP_USER:            ${{ secrets.SMTP_USER }}
+      SMTP_PASS:            ${{ secrets.SMTP_PASS }}
+      SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PYTHONUTF8: "1"
+      # Semana de experiência (combinado com o usuário em 01/12/2026): o que o robô cria
+      # entra OCULTO (só admin vê). Para liberar aos clientes: trocar para "false".
+      CVM_HIDDEN: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar dependências
+        run: pip install requests pypdf pytest
+
+      - name: Testes (leitor do calendário e dos comunicados)
+        run: python -m pytest tests/test_cvm_events.py -q
+
+      # O script manda os próprios e-mails (dedup via update_log) e nunca sai != 0.
+      - name: Ler a CVM → calendário
+        run: |
+          ARGS="--update"
+          [ "${{ inputs.force }}"   = "true" ] && ARGS="$ARGS --force"
+          [ "${{ inputs.dry_run }}" = "true" ] && ARGS="$ARGS --dry-run"
+          python _shared/update_cvm_events.py $ARGS
+
+      - name: Log update
+        if: env.CVM_NEW_DATA == 'true'
+        run: python _shared/log_update.py "cvm_events" auto "eventos da CVM no calendário"

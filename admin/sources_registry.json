@@ -323,6 +323,24 @@
         "b3_calendar",
         "Cronograma de earnings (B3)"
       ]
+    },
+    {
+      "key": "cvm_events",
+      "label": "Eventos das empresas (CVM)",
+      "sector": "live",
+      "cadence": "live",
+      "auto": true,
+      "how_pulled": "gov_api",
+      "how_pulled_txt": "API oficial de governo",
+      "confidence": "medium",
+      "overdue_days": null,
+      "stale_min": 64800,
+      "window": null,
+      "note": "Base aberta da CVM (IPE): avisos de evento (Vale Day, investor days, webinars de resultado) com data e hora, e o Calendário de Eventos Corporativos de cada empresa (calls, reuniões públicas, AGO; ITR/DFP só da CSN). 2×/dia; nunca sobrescreve evento manual nem com cadeado. Só as empresas brasileiras + Aura.",
+      "log_keys": [
+        "cvm_events",
+        "Eventos das empresas (CVM)"
+      ]
     }
   ]
 }

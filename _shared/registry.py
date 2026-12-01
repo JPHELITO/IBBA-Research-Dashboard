@@ -163,6 +163,15 @@ REGISTRY: list[dict] = [
               "A B3 não declara frequência; observado ~mensal (dia ~5). O robô checa "
               "1×/dia e nunca sobrescreve evento cadastrado à mão. CSN e Aura não "
               "estão na fonte (segmento tradicional / BDR) e seguem manuais."),
+    dict(key="cvm_events", label="Eventos das empresas (CVM)", sector="live",
+         db="supabase", table="exec_calendar_events", cadence="live",
+         fresh_col="updated_at", how_pulled="gov_api", confidence="medium",
+         auto=True, stale_min=64800,
+         # 45 dias, como o da B3: só muda quando uma empresa avisa evento ou refaz o calendário.
+         note="Base aberta da CVM (IPE): avisos de evento (Vale Day, investor days, webinars de "
+              "resultado) com data e hora, e o Calendário de Eventos Corporativos de cada "
+              "empresa (calls, reuniões públicas, AGO; ITR/DFP só da CSN). 2×/dia; nunca "
+              "sobrescreve evento manual nem com cadeado. Só as empresas brasileiras + Aura."),
 ]
 
 # ── texto p/ o CLIENTE (página "Data" da dashboard — inglês, sem jargão interno) ────────
@@ -217,6 +226,9 @@ CLIENT_INFO = {
     "b3_calendar":       ("Earnings calendar (B3)",
                           "Expected filing dates of quarterly and annual results from B3's corporate events schedule.",
                           "Daily check · B3 updates roughly monthly"),
+    "cvm_events":        ("Company events (CVM)",
+                          "Investor days, results calls and shareholder meetings announced by the covered Brazilian companies in their CVM filings.",
+                          "Twice a day · CVM publishes with ~1 business day lag"),
     "market_watch":      ("Market Watch (B3 & CVM)",
                           "Securities lending (short interest), buyback programs, insider trading and official filings of the covered companies.",
                           "Lending & filings every 30 min on business days; CVM datasets daily"),
