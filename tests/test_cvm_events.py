@@ -249,3 +249,52 @@ def test_csn_ganha_earnings_release_porque_a_b3_nao_tem():
     assert [(n["title"], n["start_date"]) for n in new if "Earnings" in n["title"]] == \
         [("CSNA3 | 2Q26 Earnings Release (CVM)", "2026-08-12"),
          ("CSNA3 | 3Q26 Earnings Release (CVM)", "2026-11-12")]
+
+
+# ───────────────────────── calendário MZ do site de RI ─────────────────────────
+import json  # noqa: E402
+
+
+def mzrows(nome):
+    return json.loads(txt(nome))
+
+
+def test_mz_irani_traz_data_e_hora():
+    calls = cvm.mz_calls("RANI3.SA", mzrows("mz_irani.json"), D(2026, 7, 1))
+    assert calls["2Q26"]["date"] == D(2026, 7, 31) and calls["2Q26"]["time"] == "12:00"
+    assert calls["3Q26"]["date"] == D(2026, 10, 30) and calls["3Q26"]["time"] == "12:00"
+    # conferência de banco (J. Safra, Itaú BBA) não é call de resultado
+    assert all("Conference" not in v["desc"] and "Commodities" not in v["desc"] for v in calls.values())
+
+
+def test_mz_gerdau_e_aura_so_data():
+    g = cvm.mz_calls("GGBR4.SA", mzrows("mz_gerdau.json"), D(2026, 7, 1))
+    assert (g["2Q26"]["date"], g["2Q26"]["time"]) == (D(2026, 8, 5), None)
+    assert (g["3Q26"]["date"], g["3Q26"]["time"]) == (D(2026, 10, 27), None)
+    a = cvm.mz_calls("AUGO", mzrows("mz_aura.json"), D(2026, 7, 1))     # "Q3 2026/9M 2026 Conference Call"
+    assert a["3Q26"]["date"] == D(2026, 11, 6) and "2Q26" in a
+
+
+def test_mz_trimestre():
+    assert cvm.mz_period("Teleconferência de Resultados 3T26", D(2026, 10, 29)) == "3Q26"
+    assert cvm.mz_period("Q4 2025/2025 Earnings Call", D(2026, 2, 27)) == "4Q25"
+    assert cvm.mz_period("Webinar de Apresentação dos Resultados do 2025", D(2026, 2, 23)) == "4Q25"
+
+
+def test_mz_manda_na_data_e_hora_da_call_do_calendario_cvm():
+    mz = {"VALE": {"3Q26": {"date": D(2026, 10, 30), "time": "11:00", "desc": "x", "link": "l"}}}
+    new, *_ = cvm.plan_calendar([_cal("cal_vale_2026.txt", "VALE", "4170")], [], CATS,
+                                D(2026, 8, 1), False, mz)
+    call = [n for n in new if n["title"] == "VALE | 3Q26 Conference Call"][0]
+    assert call["start_time"] == "11:00" and call["all_day"] is False
+    assert call["external_id"] == "cal:VALE:2026:call:3Q26"          # mesma chave: não duplica
+
+
+def test_call_so_no_mz_entra_e_a_sua_continua_mandando():
+    mz = {"AUGO": {"4Q26": {"date": D(2027, 2, 26), "time": None, "desc": "x", "link": "l"}}}
+    new, *_ = cvm.plan_calendar([], [], CATS, D(2026, 12, 1), False, mz)
+    assert [(n["title"], n["start_date"], n["external_id"]) for n in new] == \
+        [("AUGO | 4Q26 Conference Call", "2027-02-26", "cal:AUGO:2027:call:4Q26")]
+    sua = {"id": "m", "company": "AUGO", "category_id": "cat-call", "source": None,
+           "title": "AUGO | 4Q26 Conference Call", "start_date": "2027-02-26"}
+    assert cvm.plan_calendar([], [sua], CATS, D(2026, 12, 1), False, mz)[0] == []
