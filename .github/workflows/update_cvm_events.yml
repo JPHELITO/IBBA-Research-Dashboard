@@ -42,9 +42,9 @@ jobs:
       SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       PYTHONUTF8: "1"
-      # Semana de experiência (combinado com o usuário em 01/12/2026): o que o robô cria
-      # entra OCULTO (só admin vê). Para liberar aos clientes: trocar para "false".
-      CVM_HIDDEN: "true"
+      # "true" = o que o robô cria entra OCULTO (só admin vê). Começou "true" em 01/12/2026
+      # e o usuário liberou para os clientes no MESMO dia ("pode liberar para os clientes já").
+      CVM_HIDDEN: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
