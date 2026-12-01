@@ -1,0 +1,51 @@
+name: ⏰ Hora das calls (releases de resultado) → Calendário
+
+# Rodada LEVE do robô da CVM (_shared/update_cvm_events.py --releases): lê os releases de resultado
+# que as nossas empresas acabaram de publicar (tabela mw_filings, que o Market Watch enche a partir
+# do Plantão de Notícias da B3) e põe a HORA da call (Brasília) no evento do calendário.
+# A cada 30 min em dia útil porque Usiminas/Irani/CSN/CSN Mineração soltam o release às 8h do
+# próprio dia (call ~2 h depois). Sem release novo, sai em segundos sem baixar nada.
+# Nunca mexe em evento cadastrado à mão: se o seu estiver sem hora (ou com outra), manda e-mail.
+
+on:
+  schedule:
+    - cron: "*/30 9-23 * * 1-5"    # 06:00–20:30 BRT
+    - cron: "*/30 0-1 * * 2-6"     # 21:00–22:30 BRT (releases da noite: Vale, Gerdau, Suzano, Aura)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Reler os releases dos últimos 4 dias mesmo já lidos"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Só mostrar o que faria, sem gravar"
+        type: boolean
+        default: false
+
+concurrency:
+  group: cvm-events
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SMTP_USER:            ${{ secrets.SMTP_USER }}
+      SMTP_PASS:            ${{ secrets.SMTP_PASS }}
+      SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar dependências
+        run: pip install requests pypdf cryptography
+      - name: Hora das calls nos releases
+        run: |
+          ARGS="--releases --update"
+          [ "${{ inputs.force }}"   = "true" ] && ARGS="$ARGS --force"
+          [ "${{ inputs.dry_run }}" = "true" ] && ARGS="$ARGS --dry-run"
+          python _shared/update_cvm_events.py $ARGS

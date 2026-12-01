@@ -727,7 +727,12 @@ def plan_calendar(cals: list[tuple[str, dict, dict]], existing: list, cats: dict
             ext, cat = f"cal:{ticker}:{y}:call:{per}", cats["call"]
             title = f"{short(ticker)} | {per} Conference Call"
             m = mz.get(ticker, {}).get(per)
-            if m:
+            if m and m.get("from") == "release":
+                d, hora = m["date"], m.get("time")
+                link = link + [{"label": "Earnings release (CVM)", "url": m.get("link") or ""}]
+                desc = (f"Results call date and time as stated in the company's earnings release "
+                        f"filed with CVM ({m.get('desc')}). Time in Brasília.")
+            elif m:
                 d, hora = m["date"], m.get("time")
                 link = link + [{"label": "Company IR calendar", "url": m.get("link") or ""}]
                 desc = (f"Results call per the company's IR calendar (\"{m.get('desc')}\")."
@@ -761,12 +766,22 @@ def plan_calendar(cals: list[tuple[str, dict, dict]], existing: list, cats: dict
         if per and kind in ("call", "earn"):
             man = manual_for(ticker, cat, per)
             if man:
+                sua_h = (man[0].get("start_time") or "")[:5] or None
                 if man[0].get("start_date") != d.isoformat():
                     diverge.append((short(ticker), f"{per} {kind}", man[0].get("start_date"),
-                                    d.isoformat()))
+                                    d.isoformat() + (f" {hora}" if hora else "")))
+                elif hora and sua_h != hora:          # mesma data, hora diferente ou faltando
+                    diverge.append((short(ticker), f"{per} {kind} (horário)",
+                                    f"{man[0].get('start_date')} {sua_h or 'sem hora'}",
+                                    f"{d.isoformat()} {hora}"))
                 if mine and mine.get("is_visible"):
                     retire.append(mine)
                 continue
+        # nunca perder uma hora já conhecida para a MESMA data (o calendário da CVM e o MZ não
+        # têm hora; o release, lido numa rodada anterior, tinha)
+        if hora is None and mine and mine.get("start_date") == d.isoformat() and mine.get("start_time"):
+            hora = (mine.get("start_time") or "")[:5]
+            desc = mine.get("description") or desc
         base = {"title": title, "category_id": cat, "start_date": d.isoformat(),
                 "all_day": hora is None, "start_time": hora, "company": ticker,
                 "description": desc, "links": link, "source": SOURCE_TAG, "external_id": ext}
@@ -855,6 +870,179 @@ def plan_notice(row: dict, text: str | None, existing: list, cats: dict, today: 
     }
 
 
+# ═══════════════════════ 5b. hora da call no RELEASE de resultados ═════════════
+# Pedido do usuário (01/12/2026), porque o MZ quase nunca tem hora. O release traz a hora da call:
+#   Gerdau  "Videoconferência 27 de outubro (terça-feira) 12:00 BRT"
+#   Klabin  "Teleconferência 29/10/2026 (5a feira) 11h00 (Brasília)"
+#   Vale    "Vale will host a webcast on Friday 30th October, 2026 10:00 a.m. (New York) … 11:00 a.m. (Brasília)"
+#   Suzano  "Earnings Conference Call (3Q26) Date: November 6th, 2026 … 10h00 (Brasília)"
+#   Aura    "Teleconferência de Resultados … Data: 6 de novembro de 2026 Horário: 11h (Brasília)"
+#   Irani   "WEBINAR DE RESULTADOS … 30 de outubro de 2026, às 12h00 (Brasília)"
+#   CSN/CMIN "13 de novembro de 2026 11h30 (horário de Brasília) … Webinar" (data ANTES da palavra)
+#   Usiminas: não traz a hora no release (medido no 3T26).
+# De onde vem o release em TEMPO REAL: a tabela mw_filings (Market Watch lê o Plantão de Notícias
+# da B3 a cada 30 min; categoria "Dados Financeiros - Press-release"), com o link do PDF na CVM.
+# Antecedência medida no 3T26: Gerdau/Vale/Suzano/Aura soltam na noite anterior (~15–18 h antes);
+# Klabin 1 dia antes; Usiminas/Irani/CSN/CMIN às 8h do próprio dia (~2 h antes) — por isso a
+# rodada leve (--releases) a cada 30 min em dia útil.
+
+MW_TO_TICKER = {"VALE3": "VALE", "CSNA3": "CSNA3.SA", "CMIN3": "CMIN3.SA", "GGBR4": "GGBR4.SA",
+                "USIM5": "USIM5.SA", "SUZB3": "SUZB3.SA", "KLBN11": "KLBN11.SA", "RANI3": "RANI3.SA",
+                "AURA33": "AUGO"}
+_CALL_WORDS = re.compile(r"teleconfer|videoconfer|webcast|conference call|earnings call|webinar|"
+                         r"confer[eê]ncia de resultados", re.I)
+_BRT_TIME = re.compile(r"\b(\d{1,2})(?:[:h](\d{2})|h)\s*(a\.?\s?m\.?|p\.?\s?m\.?)?\s*\(?\s*"
+                       r"(?:hor[aá]rio\s+de\s+)?(?:bras[ií]lia|BRT)\b", re.I)
+
+
+def call_from_release(text: str, filed: dt.date) -> tuple[dt.date, str] | None:
+    """Texto do release → (data, 'HH:MM' de Brasília) da call. Só aceita hora marcada como de
+    Brasília/BRT, com palavra de call por perto e uma data até 10 dias depois do release."""
+    for m in _BRT_TIME.finditer(text):
+        if not _CALL_WORDS.search(text[max(0, m.start() - 450):m.end() + 250]):
+            continue
+        hh, mm = int(m.group(1)), int(m.group(2) or 0)
+        ap = (m.group(3) or "").lower()
+        if ap.startswith("p") and hh < 12:
+            hh += 12
+        if not (6 <= hh <= 22 and 0 <= mm <= 59):
+            continue
+        ok = lambda d: filed <= d <= filed + dt.timedelta(days=10)   # noqa: E731
+        antes = [d if ok(d) else (d.replace(year=d.year + 1) if ok(d.replace(year=d.year + 1)) else None)
+                 for d, _s, _e in find_dates(text[max(0, m.start() - 230):m.start()], filed.year)]
+        antes = [d for d in antes if d]
+        depois = [d for d, _s, _e in find_dates(text[m.end():m.end() + 120], filed.year) if ok(d)]
+        d = antes[-1] if antes else (depois[0] if depois else None)
+        if d:
+            return d, f"{hh:02d}:{mm:02d}"
+    return None
+
+
+def release_period(text: str, filed: dt.date) -> str:
+    """Trimestre do release: '3T26'/'3Q26' no começo do texto; senão, pela data de entrega
+    (release sai depois do fim do trimestre: jan–mar = 4º tri do ano anterior)."""
+    m = re.search(r"\b([1-4])\s*[TQ]\s*(\d{2})\b", text[:4000])
+    if m:
+        return f"{m.group(1)}Q{m.group(2)}"
+    q = (filed.month - 1) // 3
+    return f"4Q{(filed.year - 1) % 100:02d}" if q == 0 else f"{q}Q{filed.year % 100:02d}"
+
+
+def _release_seen() -> set:
+    rows = _get("update_log", f"select=detail&source=eq.{SOURCE_KEY}&method=eq.release"
+                              "&order=id.desc&limit=300") or []
+    return {r.get("detail") for r in rows}
+
+
+def mark_releases(prots: list) -> None:
+    for p in prots:
+        try:
+            requests.post(f"{SUPA}/rest/v1/update_log", headers=_hdr({"Prefer": "return=minimal"}),
+                          data=json.dumps({"source": SOURCE_KEY, "method": "release", "detail": str(p)}),
+                          timeout=20)
+        except Exception as e:
+            print(f"{LOG} não consegui marcar o release {p} ({e}).")
+
+
+def scan_releases(today: dt.date, force: bool = False) -> tuple[dict, list]:
+    """Releases das nossas empresas nos últimos 4 dias (mw_filings) → ({ticker: {per: call}},
+    protocolos lidos). Release já lido numa rodada anterior não é baixado de novo."""
+    import pypdf
+    import market_watch as mw
+    desde = (today - dt.timedelta(days=4)).isoformat()
+    rows = _get("mw_filings", "select=company,published_at,category,cvm_url"
+                              f"&published_at=gte.{desde}&category=ilike.*press-release*"
+                              "&order=published_at.desc&limit=100")
+    if rows is None:
+        return {}, []
+    seen = set() if force else _release_seen()
+    out, prots = {}, []
+    for r in rows:
+        ticker = MW_TO_TICKER.get((r.get("company") or "").upper())
+        prot = mw.cvm_protocol_from_url(r.get("cvm_url"))
+        if not ticker or not prot or str(prot) in seen or str(prot) in prots:
+            continue
+        pdf = mw.fetch_cvm_pdf(prot)
+        if not pdf:
+            print(f"{LOG} release {short(ticker)} {prot}: PDF indisponível — tento na próxima rodada.")
+            continue
+        try:
+            text = re.sub(r"\s+", " ", " ".join((p.extract_text() or "")
+                                                for p in pypdf.PdfReader(io.BytesIO(pdf)).pages))
+        except Exception as e:
+            print(f"{LOG} release {short(ticker)} {prot}: não li o PDF ({e}).")
+            continue
+        filed = dt.date.fromisoformat((r.get("published_at") or "")[:10])
+        prots.append(str(prot))
+        got = call_from_release(text, filed)
+        per = release_period(text, filed)
+        if not got:
+            print(f"{LOG} release {short(ticker)} {per}: sem hora de call (Brasília) no texto.")
+            continue
+        d, hora = got
+        print(f"{LOG} release {short(ticker)} {per}: call {d.strftime('%d/%m')} às {hora}.")
+        if d >= today:
+            out.setdefault(ticker, {})[per] = {
+                "date": d, "time": hora, "from": "release",
+                "desc": f"release of {filed.strftime('%d/%m/%Y')}",
+                "link": r.get("cvm_url") or ""}
+    return out, prots
+
+
+def merge_calls(base: dict, extra: dict) -> dict:
+    """Junta as calls do release por cima das do MZ (o release é o mais recente e tem hora)."""
+    for t, calls in extra.items():
+        base.setdefault(t, {}).update(calls)
+    return base
+
+
+def read_existing() -> list | None:
+    return _get("exec_calendar_events",
+                "select=id,title,company,category_id,start_date,start_time,description,source,"
+                "external_id,is_visible,locked&company=not.is.null")
+
+
+def run_releases(today: dt.date, write: bool, hidden: bool, force: bool) -> None:
+    """Rodada leve: só a hora das calls que acabaram de sair nos releases."""
+    rel, prots = scan_releases(today, force)
+    if not prots:
+        print(f"{LOG} nenhum release novo das nossas empresas.")
+        return
+    cats = categories()
+    existing = read_existing()
+    if not cats or existing is None:
+        print(f"{LOG} não consegui ler categorias/eventos — tento na próxima rodada.")
+        return
+    new, upd, _ret, diverge = plan_calendar([], existing, cats, today, hidden, rel)
+    for n in new:
+        print(f"    + {n['start_date']} {n.get('start_time') or 'dia todo':>8}  {n['title']}")
+    for u in upd:
+        print(f"    ~ {u['start_date']} {u.get('start_time') or 'dia todo':>8}  {u['title']}")
+    for t, p, meu, ele in diverge:
+        print(f"    ! {t} {p}: você tem {meu}, o release diz {ele} (não mexi)")
+    if not write:
+        print(f"{LOG} sem --update: nada foi gravado.")
+        return
+    timed = [n for n in new if not n["all_day"]]
+    allday = [{k: v for k, v in n.items() if k != "start_time"} for n in new if n["all_day"]]
+    n_new = push(timed) + push(allday)
+    n_upd = push([u for u in upd if not u["all_day"]]) + \
+        push([{**u, "start_time": None} for u in upd if u["all_day"]])
+    mark_releases(prots)
+    if n_new or n_upd:
+        _mail("new_data", f"Hora das calls (release): {n_new + n_upd} evento(s)",
+              "Os releases de resultado trouxeram a hora da call (já em Brasília):\n\n"
+              + "\n".join(f"  {x['start_date']} {x.get('start_time')}  {x['title']}" for x in new + upd),
+              period="rel:" + ",".join(prots))
+    for t, p, meu, ele in diverge:
+        _mail("divergence", f"Call {t} {p}: o release diz {ele}",
+              f"{t} {p}: você tem {meu}; o release de resultados diz {ele} (Brasília).\n"
+              "Não mexi no seu evento — se quiser a hora no calendário, ajuste no admin.",
+              period=f"{t}|{p}|{ele}")
+    _signal(CVM_NEW_DATA="true" if (n_new or n_upd) else "false")
+    print(f"{LOG} {n_new} novo(s), {n_upd} atualizado(s) pela hora do release.")
+
+
 # ═══════════════════════ 6. e-mail e sinais ══════════════════════════════════
 
 def _mail(kind: str, subject: str, body: str, period: str) -> None:
@@ -888,6 +1076,8 @@ def main() -> None:
     ap.add_argument("--force", action="store_true", help="reprocessa mesmo sem documento novo")
     ap.add_argument("--hidden", action="store_true", help="cria os eventos novos ocultos")
     ap.add_argument("--today", help="AAAA-MM-DD (teste)")
+    ap.add_argument("--releases", action="store_true",
+                    help="só a hora da call nos releases recentes (rodada leve, a cada 30 min)")
     a = ap.parse_args()
     write = a.update and not a.dry_run
     # CVM_HIDDEN=true (no workflow) = semana de experiência: o que é novo entra oculto.
@@ -897,6 +1087,9 @@ def main() -> None:
 
     if not SUPA or not SERVICE:
         print(f"{LOG} faltam SUPABASE_URL/SUPABASE_SERVICE_KEY — nada a fazer.")
+        return
+    if a.releases:
+        run_releases(today, write, a.hidden, a.force)
         return
 
     # ── base da CVM (o ano corrente; em jan/fev também o anterior, p/ os comunicados
@@ -918,6 +1111,8 @@ def main() -> None:
     mz = fetch_mz(today)
     print(f"{LOG} calendário MZ: " + (", ".join(f"{short(t)} {len(v)} call(s)" for t, v in mz.items())
                                       or "nenhuma call futura"))
+    rel, rel_prots = scan_releases(today)
+    merge_calls(mz, rel)
     fp_src = sorted(f"{_prot(r)}.{r.get('Versao')}" for r in cal_rows + notices)
     fp_src += sorted(f"{t}|{p}|{v['date']}|{v['time']}" for t, c in mz.items() for p, v in c.items())
     fp = hashlib.sha256("|".join(fp_src).encode()).hexdigest()[:16] + f"|{today}"
@@ -932,9 +1127,7 @@ def main() -> None:
     if not cats or not cats.get("pub") or not cats.get("call"):
         print(f"{LOG} não achei as categorias (company_public/conf_call) — abortando.")
         return
-    existing = _get("exec_calendar_events",
-                    "select=id,title,company,category_id,start_date,start_time,source,external_id,"
-                    "is_visible,locked&company=not.is.null")
+    existing = read_existing()
     if existing is None:
         print(f"{LOG} não consegui ler os eventos atuais — abortando sem gravar.")
         return
@@ -1013,6 +1206,7 @@ def main() -> None:
     for e in {e["id"]: e for e in retire}.values():
         hide(e["id"])
     save_fingerprint(fp)
+    mark_releases(rel_prots)
     print(f"{LOG} {n_new} novo(s), {n_upd} atualizado(s), {len(retire)} ocultado(s).")
 
     # ── avisos (só para o João — padrão do notify) ───────────────────────────
