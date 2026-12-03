@@ -519,6 +519,29 @@ def test_revisao_e_o_numero_original_contra_o_que_vale_hoje():
     assert not [x for x in revs if x["quarter"] == "2031Q2"]             # o próprio período não é revisão
 
 
+def test_ano_em_que_vale_a_entrega_original(monkeypatch):
+    """Decisão do analista (Aura 2021): quando as comparações do ano seguinte não fecham, o ano inteiro fica com os
+    documentos do PRÓPRIO ano — trimestres, nove meses e o ano, sem misturar as duas safras."""
+    original = Modelo()
+    revisto = Modelo(fator={(2030, 1): 1.30, (2030, 3): 0.80})                 # o 2031 reapresenta 2030 torto
+    fontes = [S.ler_zip(zip_cvm("ITR", 2031, [_doc(revisto, 2031, k) for k in (1, 2, 3)]), "ITR", 2031, EMP),
+              S.ler_zip(zip_cvm("DFP", 2031, [_doc(revisto, 2031, 4)]), "DFP", 2031, EMP)] \
+        + [f for f in fontes_do_zip(original) if f["ano"] == 2030]
+    so_2030 = {l["quarter"]: l for l in S.montar([f for f in fontes_do_zip(original) if f["ano"] == 2030], {}, [], {})}
+    antes = _linhas(fontes)
+    assert antes["2030Q1"]["net_revenue"] == pytest.approx(110 * MI * 1.30)    # regra geral: a mais nova vence
+    monkeypatch.setattr(q, "SO_ORIGINAL", {(T, 2030)})
+    info: dict = {}
+    linhas = S.montar(fontes, {}, [], info)
+    depois = {l["quarter"]: l for l in linhas}
+    for tri in ("2030Q1", "2030Q2", "2030Q3", "2030Q4"):
+        for chave in ("net_revenue", "ebit", "net_income", "ocf", "capex", "d_a"):
+            assert depois[tri][chave] == pytest.approx(so_2030[tri][chave]), (tri, chave)
+    assert depois["2031Q2"]["net_revenue"] == pytest.approx(antes["2031Q2"]["net_revenue"])   # o outro ano não muda
+    notas = [c for c in S.conferir(linhas, fontes, info) if c["check"] == "C5" and c["level"] == "note"]
+    assert len(notas) == 1 and notas[0]["quarter"] == "2030Q4" and "original 2030 filings" in notas[0]["detail"]
+
+
 def test_entregas_contam_as_versoes_e_guardam_a_primeira_data(modelo):
     docs = [_doc(modelo, 2031, 1), _doc(modelo, 2031, 2, versao=1, receb="2031-08-10", ident=501),
             _doc(modelo, 2031, 2, versao=2, receb="2031-08-13", ident=502)]

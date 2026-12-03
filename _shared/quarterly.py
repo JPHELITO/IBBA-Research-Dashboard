@@ -133,6 +133,14 @@ DRE = {
 # a série dela é o consolidado do começo ao fim, uma definição só.
 LUCRO_CONTROLADOR, LUCRO_MINORITARIOS, LUCRO_CONSOLIDADO = "3.11.01", "3.11.02", "3.11"
 LUCRO_SO_CONSOLIDADO = {"AURA33"}
+# ANO EM QUE VALE A ENTREGA ORIGINAL (decisão do analista em 03/12/2026: "use o original da Aura").
+# A regra geral é "a reapresentação mais nova vence". Exceção medida: nos ITRs de 2022 a Aura preencheu as colunas
+# de comparação de 2021 de um jeito que não fecha — o 2T21 e o semestre vieram com os totais em branco, e o lucro
+# (3.11) do 3T21 e dos nove meses veio só com as operações continuadas (nove meses: 445.693, contra 114.347 na
+# entrega de 2021; o lucro do ANO, 240.378, é igual nas duas). Misturando as duas safras, o 4T21 saía com prejuízo
+# de 205.315 (na entrega original é lucro de 126.031) e os quatro trimestres não somavam o ano.
+# Para estes (empresa, ano) só entram os documentos DO PRÓPRIO ANO (o ITR e o DFP daquele ano).
+SO_ORIGINAL = {("AURA33", 2021)}
 TOL_LUCRO = 1000.0                          # R$ 1 mi (a CVM publica em milhares): divisão "fecha" com o 3.11
 PL_MINORITARIOS = "2.03.09"                 # participação dos não controladores no patrimônio (balanço)
 CAIXA = ("1.01.01", "1.01.02")              # caixa e equivalentes + aplicações financeiras
@@ -595,6 +603,8 @@ def _acumular(fontes: list[dict], chave: str, met, iso: dict, ytd: dict,
                 continue
             if chave == "dre" and dre_em_branco(contas):
                 continue
+            if (t, int(fim[:4])) in SO_ORIGINAL and (f.get("ano") or 0) > int(fim[:4]):
+                continue                                # ano em que vale a entrega original (ver SO_ORIGINAL)
             valores = met(contas, f["rot"][chave].get((t, ini, fim), {}), t, f)
             # a lista de fontes vem do ano mais RECENTE para o mais antigo, e a reapresentação mais nova é a
             # que vale (o lucro dos acionistas tem a exceção de `_guardar`)

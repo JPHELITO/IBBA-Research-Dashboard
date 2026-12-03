@@ -69,7 +69,7 @@ DICIONARIO = [
     ("equity_income", "Equity income", "income", "flow", "3.04.06"),
     ("opex", "Operating income (expenses), total", "income", "flow", "3.04"),
     ("ebit", "EBIT", "income", "flow", "3.05"),
-    ("d_a", "Depreciation, amortisation and depletion", "cash", "flow", "label inside 6.01 (cash-flow add-back); not itemised by Aura"),
+    ("d_a", "Depreciation, amortisation and depletion", "cash", "flow", "label inside 6.01 (cash-flow add-back); Aura: notes to the financial statements (cost of sales + G&A tables, locked to the filed totals)"),
     ("ebitda", "EBITDA (EBIT + D&A)", "income", "calc", "ebit + d_a — accounting, not the company's adjusted EBITDA"),
     ("fin_income", "Financial income", "income", "flow", "3.06.01"),
     ("fin_expense", "Financial expenses", "income", "flow", "3.06.02"),
@@ -129,6 +129,18 @@ BPA_FIXO = {"total_assets": "1", "receivables": "1.01.03", "inventories": "1.01.
             "intangible": "1.02.04"}
 BPP_FIXO = {"total_liab_equity": "2", "suppliers": "2.01.02", "equity": "2.03", "minorities_bs": "2.03.09"}
 CAIXA_FINAL_DFC, CAIXA_BALANCO = "6.05.02", "1.01.01"
+
+# DEPRECIAÇÃO SÓ NAS NOTAS EXPLICATIVAS. A Aura não discrimina a depreciação no fluxo de caixa estruturado (0 de 31
+# trimestres) e entrega a DVA zerada; o número está nas notas do MESMO documento (custo por natureza + despesas
+# gerais e administrativas), lidas e travadas pelo cvm_notes.py. Só entra onde o fluxo de caixa não traz a linha.
+NOTAS_DA = {"AURA33"}
+LIVRO_NOTAS = os.path.join(HERE, "cvm_notes_ledger.json")
+NOTA_DA = ("Depreciation read from the notes to the financial statements filed with the CVM (cost of sales by "
+           "nature + general and administrative expenses), accepted only when the table total equals the filed "
+           "income-statement line and its rows add up to it. The structured cash-flow statement does not itemise it.")
+NOTA_DA_SO_CUSTO = ("In {q} the interim notes carry the cost-of-sales table only: depreciation booked in G&A (about "
+                    "1% of the annual total) is missing from those quarters and falls into the fourth quarter of "
+                    "the year, whose annual total is complete.")
 
 # proventos PAGOS (fluxo de caixa de financiamento): rótulo livre, como a depreciação. "recebidos" é outra coisa.
 _DIV = re.compile(r"dividend|juros sobre o? ?capital|juros s/ ?o? ?capital|\bjcp\b|\bjscp\b|proventos|"
@@ -284,6 +296,36 @@ def colher(anos: list[int], caches: list[str], emp: dict | None = None) -> list[
     return fontes
 
 
+def juntar_notas(fontes: list[dict], livro: dict | None) -> int:
+    """Põe em cada fonte as janelas de depreciação que o cvm_notes leu nas notas dos documentos DAQUELA fonte (mesmo
+    tipo de documento e mesmo ano do zip) → f["notas"] = {(empresa, início, fim): {"d_a": valor, "so_custo": 0|1}}.
+    Só documento com a tabela do custo travada ("ok" ou "parcial") e só empresa de NOTAS_DA.
+    "so_custo" = 1: as notas daquele documento não trazem a tabela das despesas gerais e administrativas (ITR
+    condensado) — a janela tem só a depreciação do custo. → quantas janelas entraram."""
+    n = 0
+    por: dict[tuple, list[dict]] = {}
+    for d in (livro or {}).get("docs", []):
+        if d.get("status") in ("ok", "parcial") and d.get("t") in NOTAS_DA:
+            por.setdefault((d["doc"], int(d["ano"])), []).append(d)
+    for f in fontes:
+        f["notas"] = {}
+        for d in por.get((f["doc"], f.get("ano")), []):
+            for j in d.get("janelas", []):
+                if j.get("d_a") is not None:
+                    f["notas"][(d["t"], j["ini"], j["fim"])] = {"d_a": float(j["d_a"]),
+                                                              "so_custo": 0 if j.get("completo", True) else 1}
+                    n += 1
+    return n
+
+
+def ler_livro(caminho: str | None = None) -> dict | None:
+    caminho = caminho or LIVRO_NOTAS
+    if not os.path.exists(caminho):
+        return None
+    with open(caminho, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def so_originais(fontes: list[dict]) -> list[dict]:
     """As mesmas fontes só com as janelas do PRÓPRIO período de cada documento (o ano do zip), sem as comparações
     do ano anterior: é o número "como foi entregue" (na última versão daquela entrega)."""
@@ -291,8 +333,9 @@ def so_originais(fontes: list[dict]) -> list[dict]:
     for f in fontes:
         g = dict(f)
         ano = str(f["ano"])
-        for chave in ("dre", "dfc", "dva", "bpa", "bpp"):
-            g[chave] = {k: v for k, v in f[chave].items() if k[2][:4] == ano}
+        for chave in ("dre", "dfc", "dva", "bpa", "bpp", "notas"):
+            if chave in f:
+                g[chave] = {k: v for k, v in f[chave].items() if k[2][:4] == ano}
         out.append(g)
     return out
 
@@ -379,6 +422,12 @@ def montar(fontes: list[dict], ancoras: dict | None = None, avisos: list[str] | 
     Q._acumular(fontes, "dre", lambda c, rot, t, f: met_dre(c, t, False), iso_dre, ytd_dre, doc_de, lucro_antigo)
     Q._acumular(fontes, "dfc", lambda c, rot, t, f: met_dfc(c, lambda cd: rot.get(cd, "")), iso_dfc, ytd_dfc)
     Q._acumular(fontes, "dva", lambda c, rot, t, f: met_dva(c), iso_dva, ytd_dva)
+    iso_n, ytd_n = {}, {}                                 # depreciação das notas (só NOTAS_DA; ver juntar_notas)
+    for so_custo in (0, 1):                               # a janela COMPLETA vence, mesmo de um documento mais antigo;
+        Q._acumular([{"notas": {k: v for k, v in f["notas"].items() if v.get("so_custo", 0) == so_custo},
+                      "rot": {"notas": {}}, "doc": f["doc"], "ano": f.get("ano")}        # a só-custo tapa o que falta
+                     for f in fontes if f.get("notas")], "notas",
+                    lambda c, rot, t, f: {"d_a": c.get("d_a"), "so_custo": c.get("so_custo", 0)}, iso_n, ytd_n)
     com_acoes = Q.acoes(fontes, ancoras, avisos)
     sem_minor: set = set()
     if info is not None:
@@ -404,6 +453,12 @@ def montar(fontes: list[dict], ancoras: dict | None = None, avisos: list[str] | 
             parte = Q._isolar(iso, ytd, t, tri)
             if parte is not None:
                 l.update({k: v for k, v in parte.items() if k in l})
+        l["_d_a_src"] = None
+        if l["d_a"] is None and t in NOTAS_DA:            # o fluxo de caixa não traz a linha: vale a das notas
+            nota = Q._isolar(iso_n, ytd_n, t, tri)
+            if nota and nota.get("d_a") is not None:
+                # so_custo ≠ 0: alguma janela usada (o trimestre, ou o ano/os 9 meses do 4T) só tem a parte do custo
+                l["d_a"], l["_d_a_src"] = nota["d_a"], "notes" if not nota.get("so_custo") else "notes_cost_only"
         bal = balanco.get((t, tri))
         if bal:
             b = met_balanco(bal.get("bpa", {}), bal.get("bpp", {}))
@@ -482,6 +537,13 @@ def conferir(linhas: list[dict], fontes: list[dict], info: dict) -> list[dict]:
                 out.append({"company": t, "quarter": Q._tri(fim) or "", "check": "C2", "level": "note",
                             "detail": f"{f['doc']} {f['ano']}, window {ini} to {fim}: gross profit, EBIT and pre-tax income "
                                       f"left blank in the filing; window ignored, the previous filing of the period stands"})
+    # C5 ano em que vale a entrega original (decisão registrada em quarterly.SO_ORIGINAL)
+    for (t, ano) in sorted(Q.SO_ORIGINAL):
+        if any(l["company"] == t and l["quarter"].startswith(str(ano)) for l in linhas):
+            out.append({"company": t, "quarter": f"{ano}Q4", "check": "C5", "level": "note",
+                        "detail": f"{ano}: the comparative columns restated in the {ano + 1} filings do not add up "
+                                  f"(blank totals and a net income that excludes discontinued operations); "
+                                  f"the original {ano} filings are kept for the whole year"})
     # C4 divisão do lucro que não fecha (aviso do quarterly.py)
     for a in Q.avisos_do_lucro(fontes):
         out.append({"company": a.split(" ")[0], "quarter": "", "check": "C4", "level": "warn", "detail": a})
@@ -608,6 +670,11 @@ def pacotes(linhas: list[dict], confs: list[dict], revs: list[dict], docs: list[
             "filings": [{k: d[k] for k in ("doc", "refer", "quarter", "version", "versions", "first_received", "last_received", "link")}
                         for d in docs if d["company"] == t],
         }
+        if any(l.get("_d_a_src") for l in ls):              # de onde veio a depreciação (a tela escreve isto)
+            so_custo = [l["quarter"] for l in ls if l.get("_d_a_src") == "notes_cost_only"]
+            texto = NOTA_DA + (" " + NOTA_DA_SO_CUSTO.format(q=", ".join(so_custo)) if so_custo else "")
+            out[e["co"]]["metric_notes"] = {"d_a": texto, "ebitda": texto}
+            out[e["co"]]["d_a_source"] = [l.get("_d_a_src") for l in ls]
     return out
 
 
@@ -764,6 +831,9 @@ def main(argv=None) -> int:
     ap.add_argument("--sem-ancoras", action="store_true", help="não lê as âncoras de ações do banco (só leitura)")
     ap.add_argument("--do-dia", metavar="PASTA", help="lê também as entregas que o zip ainda não tem (lista da B3 + "
                     "pacote do sistema da CVM, ver cvm_enet.py); PASTA = onde os pacotes baixados ficam guardados")
+    ap.add_argument("--notas", metavar="ARQ", help="livro da depreciação lida nas notas explicativas (cvm_notes.py); "
+                    "padrão: _shared/cvm_notes_ledger.json")
+    ap.add_argument("--sem-notas", action="store_true", help="não usa o livro das notas (Aura fica sem depreciação)")
     a = ap.parse_args(argv)
     hoje = Q.hoje_sp()
     anos = a.anos or list(range(2010, hoje.year + 1))
@@ -785,6 +855,7 @@ def main(argv=None) -> int:
     if not fontes:
         Q._log("  [espinha] nenhum zip encontrado nos caches")
         return 1
+    n_notas = 0 if a.sem_notas else juntar_notas(fontes, ler_livro(a.notas))
     fontes_zip, do_dia, avisos_dia = fontes, [], []
     if a.do_dia:
         import cvm_enet as E              # aqui dentro: o cvm_enet importa este módulo
@@ -793,6 +864,18 @@ def main(argv=None) -> int:
         for f in do_dia:
             e = f["entregas"][0]
             Q._log(f"  [espinha] do dia: {e['t']} {e['doc']} {e['refer']} v{e['version']} ({e['received_at']})")
+            if e["t"] in NOTAS_DA and not a.sem_notas:      # a depreciação da entrega do dia: notas do MESMO pacote
+                import cvm_notes as N
+                dre = {(ini, fim): c for (t, ini, fim), c in f["dre"].items() if t == e["t"]}
+                try:
+                    r = N.ler_documento(N.textos_do_pacote(os.path.join(a.do_dia, str(e["id"]), "pacote.zip")), dre)
+                except Exception as err:  # noqa: BLE001 — sem notas a entrega entra do mesmo jeito, sem depreciação
+                    r = {"status": f"erro: {err}", "janelas": []}
+                f["notas"] = {(e["t"], j["ini"], j["fim"]): {"d_a": float(j["d_a"]),
+                                                             "so_custo": 0 if j.get("completo", True) else 1}
+                              for j in r["janelas"] if j.get("d_a") is not None}
+                n_notas += len(f["notas"])
+                Q._log(f"  [espinha] do dia: notas de {e['t']} {e['refer']}: {r['status']}")
         for av in avisos_dia:
             Q._log(f"  [espinha] do dia, NÃO lido: {av}")
     descartes: list[str] = []
@@ -821,7 +904,13 @@ def main(argv=None) -> int:
                                    for n in ("block", "warn", "note")} for c in ("C1", "C2", "C3", "C4", "C5", "C6")},
               "revisoes": len(revs), "entregas": len(docs),
               "entregas_reapresentadas": sum(1 for d in docs if d["versions"] > 1 or d["version"] > 1),
-              "instantaneos": {"novos": novos, "ja_existiam": velhos}, "acoes_descartadas": descartes}
+              "instantaneos": {"novos": novos, "ja_existiam": velhos}, "acoes_descartadas": descartes,
+              "notas": {"janelas_lidas": n_notas,
+                        "trimestres_com_depreciacao_das_notas": sum(1 for l in linhas if l.get("_d_a_src")),
+                        "trimestres_so_com_a_parte_do_custo": sorted(f"{emp[l['company']]['co']} {l['quarter']}" for l in linhas
+                                                                    if l.get("_d_a_src") == "notes_cost_only"),
+                        "trimestres_sem_depreciacao": sorted(f"{emp[l['company']]['co']} {l['quarter']}" for l in linhas
+                                                             if l["company"] in NOTAS_DA and l.get("d_a") is None)}}
     if a.do_dia:
         resumo["do_dia"] = {"entregas": [{k: f["entregas"][0][k] for k in ("t", "doc", "refer", "version", "received_at", "id")}
                                          for f in do_dia], "nao_lidas": avisos_dia}
