@@ -397,7 +397,8 @@ html.dark .gnm-out{background:#15171b;border-color:#2b3038;color:#e8eaed;}\
     <div class="gn-group" id="gnav-sg"><span class="gn-item">Stock Guide ▾</span><div class="gn-drop"><div class="gn-cat">Stock Guide</div>\
       <a href="/stock-guide.html#comp">Comp Table</a>\
       <a href="/stock-guide.html#sens">Sensitivity</a>\
-      <a href="/quarterly.html" class="gn-quarterly" style="display:none">Quarterly</a></div></div>\
+      <a href="/quarterly.html" class="gn-quarterly" style="display:none">Quarterly</a>\
+      <a href="/coverage.html" class="gn-cohub" style="display:none">Coverage</a></div></div>\
     <div class="gn-group gn-solo" id="gnav-market"><a class="gn-item" href="/market.html">Market<span class="gn-caret"> ▾</span></a><div class="gn-drop"><div class="gn-cat">Market</div>\
       <a href="/market.html?tab=performance">Stocks</a>\
       <a href="/market.html?tab=baskets">Baskets</a>\
@@ -443,6 +444,7 @@ html.dark .gnm-out{background:#15171b;border-color:#2b3038;color:#e8eaed;}\
     <a class="gnm-a sub" href="/stock-guide.html#comp">Comp Table</a>\
     <a class="gnm-a sub" href="/stock-guide.html#sens">Sensitivity</a>\
     <a class="gnm-a sub gnm-quarterly" href="/quarterly.html" style="display:none">Quarterly</a>\
+    <a class="gnm-a sub gnm-cohub" href="/coverage.html" style="display:none">Coverage</a>\
     <div class="gnm-cat gnm-mkt" style="display:none">Market</div>\
     <a class="gnm-a sub gnm-mkt" href="/market.html?tab=performance" style="display:none">Stocks</a>\
     <a class="gnm-a sub gnm-mkt" href="/market.html?tab=baskets" style="display:none">Baskets</a>\
@@ -615,6 +617,12 @@ html.dark .gnm-out{background:#15171b;border-color:#2b3038;color:#e8eaed;}\
   function _setQuarterlyLink(on){
     [].slice.call(document.querySelectorAll('.gn-quarterly,.gnm-quarterly')).forEach(function(a){ a.style.display = on ? '' : 'none'; });
   }
+  // Coverage (Company Hub: as 20 cobertas + a página de cada empresa) atrás da flag `company_hub`: admin vê sempre; cliente só com
+  // a flag (recado em ibba_cohub_on, que a home e as páginas do hub gravam ao ler as flags) — senão levaria 'Unavailable'.
+  function _setCohubLink(on){
+    [].slice.call(document.querySelectorAll('.gn-cohub,.gnm-cohub')).forEach(function(a){ a.style.display = on ? '' : 'none'; });
+  }
+  window.__gnavCohub = function(on){ _setCohubLink(!!on); };   // as páginas do hub chamam ao ler as flags
   // Abas internas do Market (Commodities, Short Interest, Buybacks, Insiders, Filings) atrás da flag market_watch:
   // sem ela o próprio Market devolve a Performance, então o menu não oferece o que não abre — "Market" volta a ser
   // o link simples de antes, sem ▾. Recado em ibba_mw_on (a home e o Market gravam ao ler as flags); admin vê sempre.
@@ -635,6 +643,7 @@ html.dark .gnm-out{background:#15171b;border-color:#2b3038;color:#e8eaed;}\
     tries = tries || 0;
     try{ _setDataLink(localStorage.getItem('ibba_data_on')==='1' || localStorage.getItem('ibba_is_admin')==='1'); }catch(e){}
     try{ _setQuarterlyLink(localStorage.getItem('ibba_quarterly_on')==='1' || localStorage.getItem('ibba_is_admin')==='1'); }catch(e){}
+    try{ _setCohubLink(localStorage.getItem('ibba_cohub_on')==='1' || localStorage.getItem('ibba_is_admin')==='1'); }catch(e){}
     try{ _setMarketTabs(localStorage.getItem('ibba_mw_on')==='1' || localStorage.getItem('ibba_is_admin')==='1'); }catch(e){}
     try{ _setDeskLinks(localStorage.getItem('ibba_desk')==='1' || localStorage.getItem('ibba_is_admin')==='1'); }catch(e){}
     try{ _setTourBtn(_tourOn()); }catch(e){}
@@ -649,6 +658,7 @@ html.dark .gnm-out{background:#15171b;border-color:#2b3038;color:#e8eaed;}\
       if(isAdmin){ _setDataLink(true); _setQuarterlyLink(true); _setDeskLinks(true); }
       try{ _setTourBtn(isAdmin || localStorage.getItem('ibba_tour_on')==='1'); }catch(e){}
       try{ _setMarketTabs(isAdmin || localStorage.getItem('ibba_mw_on')==='1'); }catch(e){}   // cache de admin velho não deixa a ▾ p/ cliente
+      try{ _setCohubLink(isAdmin || localStorage.getItem('ibba_cohub_on')==='1'); }catch(e){}   // idem: o item Coverage
     }).catch(function(){}); return; }
     // o sbAuth da página é criado no script DELA, que roda DEPOIS do topnav → espera aparecer (até ~6s).
     // ERA POR ISSO que o botão Admin só surgia na home (que revela por conta própria, com o próprio sbAuth).
@@ -996,6 +1006,7 @@ html.dark .gnm-out{background:#15171b;border-color:#2b3038;color:#e8eaed;}\
   function _markCurrent(){
     var here = _path(location.href);
     if(here === '/' || here === '') here = '/index.html';    // a raiz É a home
+    if(here === '/company.html') here = '/coverage.html';     // a página de uma empresa mora dentro de Coverage
     var hash0 = (location.hash || '').toLowerCase();
     var tab0 = _tab(location.href) || 'performance';         // Market sem ?tab= está na Performance
     // folha do celular: mesma régua do desktop — link de seção acende só com a #âncora igual

@@ -1,0 +1,306 @@
+<!doctype html><meta charset="utf-8"><title>company hub — Coverage + página da empresa</title>
+<body><pre id="out">rodando…</pre>
+<script src="/company-registry.js"></script>
+<script src="/stock-guide-lib.js"></script>
+<script src="/quarterly-lib.js"></script>
+<script>
+/* Confere as DUAS páginas de verdade do Company Hub (coverage.html e company.html), cada cenário num quadro próprio
+   (iframe srcdoc), com os dados entregues prontos pelo gancho `window.__COHUB_TEST__` — nenhuma rede, nenhum login.
+     · portão: cliente sem a chave não entra; com a chave entra; admin entra sempre; o recado `ibba_cohub_on`;
+     · Coverage: as 20 por setor, a conta do Stock Guide (upside, EV/EBITDA, P/CE, yield), "—" em quem não tem dado,
+       filtro, rodapé do cartão, vistas "next" com link de verdade;
+     · página da empresa: cabeçalho, quadros dos últimos 12 meses, clique no quadro → Results na linha, nº de barras,
+       ano em andamento "YTD", rótulos do dicionário único, "n.d.", a nota e o † da Aura, link do regulador em https,
+       empresa sem demonstrações ligadas, as 7 abas, o trilho das 20, apelidos no endereço.
+   ⚠️ TODOS os números daqui são FICTÍCIOS (o repositório é público; alvo, recomendação e múltiplos reais são número
+   de modelo e nunca entram aqui). O dicionário de linhas é o de verdade (/company-data/dictionary.json: só rótulos).
+   Como rodar: servir o repo (config `dash`, porta 8123) e abrir /tests/test_company_hub.html. */
+const R=[], ok=(n,c,d='')=>R.push((c?'PASS':'FAIL')+' · '+n+(d!==''?'  ['+d+']':''));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const C=window.IBBACo;
+let DICT=[], HTML={};
+
+/* ── dados fictícios ─────────────────────────────────────────────────────────────────────────────────────────── */
+function comps(){
+  const out=[];
+  C.list({covered:true}).forEach((c,i)=>{
+    if(c.co==='ero') return;                                           // uma empresa sem linha no Stock Guide
+    const tk=C.alias(c.co,'sg'), px=10+i;
+    const r={ticker:tk,company_name:c.name,is_visible:true,display_order:i+1,sector:'mining',yahoo_symbol:null,shares_outstanding:100,
+      last_update:'2026-01-15',target_price:px*1.5,recommendation:['OP','MP','UP'][i%3],
+      net_debt_y1:200,net_debt_y2:100,ebitda_y1:400,ebitda_y2:500,net_income_y1:100,net_income_y2:120,dividends_y1:50,dividends_y2:60,
+      cash_earnings_y1:250,cash_earnings_y2:300,ocf_y1:0,ocf_y2:0,ev_adjustment_y1:0,ev_adjustment_y2:0,
+      fx_to_base:1,fx_to_usd:0.2,base_ccy:'BRL',trade_ccy:'BRL',model_url:null};
+    if(c.co==='scco') r.target_price=px*0.8;                           // alvo abaixo do preço
+    if(c.co==='hudbay'){ r.trade_ccy='CAD'; r.base_ccy='USD'; r.fx_to_base=null; r.fx_to_usd=null; r.target_price=30; }   // negocia em C$, modelo em US$
+    out.push(r);
+  });
+  return out;
+}
+function quotes(){
+  return C.list({covered:true}).map((c,i)=>{ const tk=C.alias(c.co,'sg');
+    return {ticker:(i%2?tk:tk+'.SA'),price:c.co==='hudbay'?20:10+i,change_pct:i%2?-1.25:2.5,updated_at:new Date(Date.now()-120000).toISOString()}; });
+}
+function daily(n){ const out=[], t0=Math.floor(Date.now()/1000)-n*86400; for(let i=0;i<n;i++) out.push([t0+i*86400, 10+Math.sin(i/3)]); return out; }
+const QS=(()=>{ const q=[]; for(let y=2019;y<=2026;y++) for(let k=1;k<=4;k++){ if(y===2026&&k===4) break; q.push(y+'Q'+k); } return q; })();   // 31 trimestres
+const L=QS.length-1;
+function pack(co,name,extra){
+  const m={}; DICT.forEach(d=>{ m[d.key]=QS.map(()=>10000); });
+  m.net_revenue=QS.map((q,i)=>i===L?1200000:1000000);
+  m.ebitda=QS.map((q,i)=>i===L?480000:400000);
+  m.ebit=QS.map(()=>300000); m.d_a=QS.map(()=>100000);
+  m.ocf=QS.map(()=>300000); m.capex=QS.map(()=>100000); m.fcf=QS.map(()=>200000);
+  m.net_debt=QS.map(()=>2000000); m.nd_ebitda=QS.map((q,i)=>i===L?1.5:1.2);
+  m.net_income=QS.map((q,i)=>i===L-2?null:100000);
+  m.ni_minorities=QS.map(()=>null);
+  const fil=QS.slice(-10).map(q=>({doc:/Q4$/.test(q)?'DFP':'ITR',refer:q,quarter:q,version:1,versions:1,first_received:'2026-01-10',last_received:'2026-01-10',
+    link:'http://www.rad.cvm.gov.br/ENET/frmGerenciaPaginaFRE.aspx?NumeroSequencialDocumento=1'}));
+  fil[fil.length-1]=Object.assign({},fil[fil.length-1],{version:2,versions:2,first_received:'2026-10-20',last_received:'2026-10-29'});
+  // o regulador às vezes registra uma entrega com data de referência que não fecha trimestre (caso real: Aura) → quarter nulo
+  fil.unshift({doc:'DFP',refer:'2019-01-01',quarter:null,version:1,versions:1,first_received:'2027-01-05',last_received:'2027-01-05',
+    link:'http://www.rad.cvm.gov.br/ENET/frmGerenciaPaginaFRE.aspx?NumeroSequencialDocumento=9'});
+  return Object.assign({co:co,name:name,regulator:'cvm',filed_as:'X',currency:'BRL',scale:'thousand',dictionary_version:1,generated:'2026-12-03',quarters:QS,source:QS.map(()=>'itr'),
+    metrics:m,checks:[{quarter:'2024Q2',check:'x',level:'note',detail:'Fictitious consistency note.'}],
+    revisions:[{quarter:'2025Q4',key:'ebit',original:500000,current:450000,change_pct:-10}],filings:fil},extra||{});
+}
+function base(over){
+  const packs={vale:pack('vale','Vale'),
+    aura:pack('aura','Aura Minerals',{metric_notes:{d_a:'NOTE-DA (fictitious)',ebitda:'NOTE-EBITDA (fictitious)'},d_a_source:QS.map((q,i)=>i===L-1?'notes_cost_only':'notes')})};
+  const ix={generated:'2026-12-03',dictionary_version:1,companies:{}};
+  Object.keys(packs).forEach(k=>{ ix.companies[k]={name:packs[k].name,regulator:'cvm',currency:'BRL',scale:'thousand',quarters:QS.length,first:QS[0],last:QS[L]}; });
+  const dl={}; dl['VALE.SA']=daily(40);
+  return Object.assign({role:'admin',flags:[],comps:comps(),config:{y1_label:'2027E',y2_label:'2028E'},quotes:quotes(),fx:{BRL:5,CAD:1.25},daily:dl,
+    index:ix,packs:packs,dictionary:DICT,search:''},over||{});
+}
+
+/* ── a página de verdade num quadro, com os dados injetados antes do company-hub.js ── */
+async function open(page,T){
+  let h=HTML[page]; const alvo='<script src="/company-hub.js"><\/script>';
+  if(h.split(alvo).length!==2) throw new Error(page+': a tag do company-hub.js tem de aparecer 1 vez');
+  /* fora do que está em teste (e fora da rede): cliente do banco, barra do topo e ilha */
+  h=h.replace(/<script src="https:\/\/cdn\.jsdelivr\.net[^"]*"><\/script>/,'').replace('<script src="/topnav.js"><\/script>','').replace('<script src="/ibba-island.js"><\/script>','');
+  h=h.replace(alvo,'<script>window.__COHUB_TEST__='+JSON.stringify(T).replace(/</g,'\\u003c')+';<\/script>'+alvo);
+  const f=document.createElement('iframe'); f.style.cssText='position:absolute;left:-5000px;top:0;width:1300px;height:900px;border:0';
+  f.srcdoc=h; document.body.appendChild(f);
+  await new Promise(r=>{ f.onload=r; });
+  const d=f.contentDocument; let i=0;
+  for(;i<200;i++){ const a=d.getElementById('app'), n=d.getElementById('denied'), g=d.getElementById('gate');
+    if((a&&!a.hidden)||(n&&!n.hidden)||(g&&/Failed to load/.test(g.textContent))) break; await sleep(25); }
+  await sleep(60);
+  return {f:f,d:d,w:f.contentWindow,$:s=>d.querySelector(s),$$:s=>Array.from(d.querySelectorAll(s)),close:()=>f.remove(),
+    txt:s=>{ const e=d.querySelector(s); return e?e.textContent.replace(/\s+/g,' ').trim():null; }};
+}
+const bars=p=>p.$$('#tabc .grid .blk.c8 .chart svg rect[rx="2"]');
+function click(p,sel){ const e=typeof sel==='string'?p.$(sel):sel; if(!e) throw new Error('não achei '+sel); e.click(); }
+
+window.__RUN__=async function(){
+  R.length=0;
+  try{
+    DICT=await (await fetch('/company-data/dictionary.json?v='+Date.now())).json();
+    HTML.coverage=await (await fetch('/coverage.html?v='+Date.now())).text();
+    HTML.company=await (await fetch('/company.html?v='+Date.now())).text();
+    let p;
+
+    /* ════ portão ════ */
+    p=await open('coverage',base({role:'client',flags:[]}));
+    ok('portão: cliente sem a chave não entra', p.$('#app').hidden && !p.$('#denied').hidden && !p.$('#app').innerHTML);
+    ok('portão: recado da chave desligada', localStorage.getItem('ibba_cohub_on')==='0'); p.close();
+    p=await open('coverage',base({role:'client',flags:[{key:'company_hub',enabled:true}]}));
+    ok('portão: cliente com a chave entra', !p.$('#app').hidden && p.$('#denied').hidden && p.$$('a.card').length===20);
+    ok('portão: recado da chave ligada', localStorage.getItem('ibba_cohub_on')==='1'); p.close();
+    p=await open('company',base({role:'client',flags:[{key:'outra',enabled:true}],search:'?c=vale'}));
+    ok('portão: página da empresa também fecha sem a chave', p.$('#app').hidden && !p.$('#denied').hidden); p.close();
+    p=await open('company',base({role:null,flags:[{key:'company_hub',enabled:false}],search:'?c=vale'}));
+    ok('portão: chave existente mas desligada = fechado', p.$('#app').hidden && !p.$('#denied').hidden); p.close();
+
+    /* ════ COVERAGE ════ */
+    p=await open('coverage',base());
+    ok('admin entra sem a chave', !p.$('#app').hidden && localStorage.getItem('ibba_cohub_on')==='0');
+    const cards=p.$$('a.card');
+    ok('20 cartões, um por empresa coberta', cards.length===20 && new Set(cards.map(a=>a.getAttribute('data-co'))).size===20, cards.length);
+    ok('4 setores na ordem da comp table, com 9 · 2 · 4 · 5', p.$$('.sec-h').map(e=>e.textContent.replace(/\s+/g,' ').trim()).join('|')==='Mining9 companies|Rare Earths2 companies|Steel4 companies|Pulp & Paper5 companies', p.$$('.sec-h').map(e=>e.textContent.trim()).join('|'));
+    ok('pílulas com a contagem', p.$$('.pill').map(e=>e.textContent.replace(/\s+/g,' ').trim()).join('|')==='All 20|Mining 9|Rare Earths 2|Steel 4|Pulp & Paper 5');
+    ok('pílula ativa com letra legível (cor diferente do fundo)', (()=>{ const cs=p.w.getComputedStyle(p.$('.pill.on')); return cs.color!==cs.backgroundColor; })());
+    ok('cada cartão abre a página da empresa', cards.every(a=>a.getAttribute('href')==='/company.html?c='+a.getAttribute('data-co')));
+    const cv=co=>'a.card[data-co="'+co+'"] ';
+    ok('Vale: preço e variação do dia', /10\.00/.test(p.txt(cv('vale')+'.px')) && p.txt(cv('vale')+'.chg')==='+2.50% today' && p.$(cv('vale')+'.chg').classList.contains('up'), p.txt(cv('vale')+'.px')+' / '+p.txt(cv('vale')+'.chg'));
+    ok('Vale: upside = alvo ÷ preço − 1 (+50,0%) e o alvo', p.txt(cv('vale')+'.upl .tx span:first-child b')==='+50.0%' && /R\$ 15\.00/.test(p.txt(cv('vale')+'.upl .tx')), p.txt(cv('vale')+'.upl .tx'));
+    ok('Vale: EV/EBITDA 3,0x · P/CE 4,0x · yield 5,0% (a conta da comp table)', p.$$(cv('vale')+'.mu div b').map(b=>b.textContent).join('|')==='3.0x|4.0x|5.0%', p.$$(cv('vale')+'.mu div b').map(b=>b.textContent).join('|'));
+    ok('rótulo do ano vem da config do Stock Guide (27E)', /EV\/EBITDA 27E/.test(p.txt(cv('vale')+'.mu')) && !/2027E/.test(p.txt(cv('vale')+'.mu')));
+    /* os mesmos números pela biblioteca do Stock Guide, direto */
+    const T0=base(), px={}; T0.quotes.forEach(q=>{ px[q.ticker]=q.price; px[SG.shortTicker(q.ticker)]=q.price; });
+    const ref={}; SG.deriveComps(T0.comps,px,T0.fx).forEach(r=>{ ref[C.of(r.ticker)]=r; });
+    ok('as 19 com linha no Stock Guide batem com SG.deriveComps', Object.keys(ref).length===19 && Object.keys(ref).every(co=>{ const r=ref[co], b=p.$$(cv(co)+'.mu div b').map(x=>x.textContent);
+      return b[0]===(r.evEbitdaY1==null?'—':r.evEbitdaY1.toFixed(1)+'x') && b[1]===(r.pceY1==null?'—':r.pceY1.toFixed(1)+'x') && b[2]===(r.divYieldY1==null?'—':r.divYieldY1.toFixed(1)+'%'); }));
+    ok('Hudbay (negocia em C$, modelo em US$): 4,5x · 6,4x · 3,1%', p.$$(cv('hudbay')+'.mu div b').map(b=>b.textContent).join('|')==='4.5x|6.4x|3.1%' && /C\$/.test(p.txt(cv('hudbay')+'.px')), p.$$(cv('hudbay')+'.mu div b').map(b=>b.textContent).join('|'));
+    ok('alvo abaixo do preço = upside negativo, em vermelho', p.txt(cv('scco')+'.upl .tx span:first-child b')==='-20.0%' && p.$(cv('scco')+'.upl .tx span:first-child b').classList.contains('dn'));
+    ok('recomendação: a sigla e a cor', p.$(cv('vale')+'.rt').classList.contains('OP') && p.txt(cv('vale')+'.rt')==='OP' && p.$(cv('cmin')+'.rt').classList.contains('MP'));
+    ok('empresa sem linha no Stock Guide: "—" em tudo, sem inventar', p.txt(cv('ero')+'.rt')==='—' && p.$$(cv('ero')+'.mu div b').every(b=>b.textContent==='—') && /—/.test(p.txt(cv('ero')+'.px')) && p.txt(cv('ero')+'.upl .tx span:first-child b')==='—');
+    ok('rodapé do cartão: quem tem demonstrações ligadas', p.txt(cv('vale')+'.card-ft')==='Results: CVM · 3Q26' && p.txt(cv('aura')+'.card-ft')==='Results: CVM · 3Q26');
+    ok('rodapé do cartão: quem ainda não tem', p.txt(cv('klabin')+'.card-ft')==='Results: not connected yet' && p.txt(cv('hudbay')+'.card-ft')==='Results: not connected yet');
+    ok('mini-gráfico de 12 meses só onde há série', !!p.$(cv('vale')+'.spk svg') && !p.$(cv('cmin')+'.spk svg'));
+    ok('último trimestre no topo vem do índice', /3Q26/.test(p.txt('.cv-stats')));
+    click(p,'.pill[data-g="steel"]');
+    ok('filtro de setor: Steel = 4 cartões', p.$$('a.card').length===4 && p.$$('.sec-h').length===1 && p.$('.pill.on').getAttribute('data-g')==='steel');
+    click(p,'.pill[data-g="all"]');
+    ok('filtro: All volta às 20', p.$$('a.card').length===20);
+    const views=p.$$('.views button');
+    ok('7 vistas; só Companies sem a marca "next"', views.length===7 && views.filter(b=>b.querySelector('small')).length===6 && !views[0].querySelector('small'));
+    const alvos=new Set();
+    let vistasOk=true, det=[];
+    for(const s of ['comp','perf','hist','peers','season','compare']){ click(p,'.views button[data-s="'+s+'"]');
+      const pn=p.$('#view .panel.soon'), ls=p.$$('#view a.btn-go'); if(!pn||p.$$('a.card').length) { vistasOk=false; det.push(s); }
+      if(s==='hist'){ if(ls.length) { vistasOk=false; det.push('hist com link'); } } else if(ls.length<1){ vistasOk=false; det.push(s+' sem link'); }
+      ls.forEach(a=>alvos.add(a.getAttribute('href'))); }
+    ok('vistas "next": quadro explicando + link de verdade (a vista nova, sem link)', vistasOk, det.join(','));
+    click(p,'.views button[data-s="companies"]');
+    ok('voltar para Companies redesenha os cartões', p.$$('a.card').length===20);
+    p.close();
+
+    p=await open('coverage',base({search:'?g=pulp&s=companies'}));
+    ok('endereço com setor abre filtrado (Pulp & Paper = 5)', p.$$('a.card').length===5); p.close();
+    p=await open('coverage',base({search:'?g=xxx&s=yyy'}));
+    ok('endereço inválido cai em All · Companies', p.$$('a.card').length===20 && p.$('.views button.on').getAttribute('data-s')==='companies'); p.close();
+    p=await open('coverage',base({houseDown:true}));
+    ok('Stock Guide fora do ar: a página abre, avisa e mostra as 20 sem número', p.$$('a.card').length===20 && /Stock Guide indicators are unavailable/.test(p.txt('#view')) && p.$$('a.card .mu div b').every(b=>b.textContent==='—')); p.close();
+    p=await open('coverage',base({index:{companies:{}},packs:{}}));
+    ok('sem índice do regulador: abre do mesmo jeito, todos "not connected yet"', p.$$('a.card').length===20 && p.$$('.card-ft').every(e=>e.textContent==='Results: not connected yet')); p.close();
+
+    /* ════ PÁGINA DA EMPRESA ════ */
+    p=await open('company',base({search:'?c=vale'}));
+    ok('cabeçalho: nome, código e regulador', p.txt('.hd h1')==='Vale' && /VALE/.test(p.txt('.hd .meta')) && /CVM/.test(p.txt('.hd .meta')));
+    const nums=p.$$('.hd .nums .n').map(e=>e.textContent.replace(/\s+/g,' ').trim());
+    ok('cabeçalho: preço, alvo, upside e recomendação por extenso', /R\$ 10\.00/.test(nums[0]) && /\+2\.50% today/.test(nums[0]) && /R\$ 15\.00/.test(nums[1]) && /\+50\.0%/.test(nums[2]) && /Outperform/.test(nums[3]), nums.slice(0,4).join(' | '));
+    ok('cabeçalho: os 3 múltiplos do ano 1', /EV\/EBITDA 27E ?3\.0x/.test(nums[4]) && /P\/CE 27E ?4\.0x/.test(nums[5]) && /Div yield 27E ?5\.0%/.test(nums[6]), nums.slice(4).join(' | '));
+    ok('cabeçalho: última entrega (trimestre, data, versão) e data do Stock Guide', /Latest statements: 3Q26 · filed 29 Oct 2026 · v2 \(CVM\)/.test(p.txt('.hd-foot')) && /Statements in R\$ mn, as filed/.test(p.txt('.hd-foot')) && /Stock Guide updated 15 Jan 2026/.test(p.txt('.hd-foot')), p.txt('.hd-foot'));
+    ok('botão de baixar todas as demonstrações', !!p.$('#dlall'));
+    ok('7 abas, Overview aberta', p.$$('#tabs button').map(b=>b.getAttribute('data-t')).join()==='overview,results,operations,valuation,sensitivity,market,news' && p.$('#tabs button.on').getAttribute('data-t')==='overview');
+    const rail=p.$$('.rail a.c');
+    ok('trilho: as 20 empresas, a atual marcada, e a volta para Coverage', rail.length===20 && p.$('.rail a.c.on').getAttribute('data-co')==='vale' && p.$('.rail a.back').getAttribute('href')==='/coverage.html');
+    const tile=k=>'button.tile[data-m="'+k+'"] ';
+    ok('5 quadros dos últimos 12 meses', p.$$('button.tile').map(b=>b.getAttribute('data-m')).join()==='rev,ebitda,mg,fcf,lev');
+    ok('receita LTM = soma de 4 trimestres ÷ 1000 (4.200) e +5,0% em 1 ano', /^4,200/.test(p.txt(tile('rev')+'b')) && p.txt(tile('rev')+'em')==='+5.0% vs a year ago' && p.$(tile('rev')+'em').classList.contains('up'), p.txt(tile('rev')+'b')+' / '+p.txt(tile('rev')+'em'));
+    ok('EBITDA LTM 1.680 · margem 40,0% · FCF 800', /^1,680/.test(p.txt(tile('ebitda')+'b')) && p.txt(tile('mg')+'b')==='40.0%' && /^800/.test(p.txt(tile('fcf')+'b')), [p.txt(tile('ebitda')+'b'),p.txt(tile('mg')+'b'),p.txt(tile('fcf')+'b')].join(' | '));
+    ok('margem parada = "0.0 p.p." sem cor', p.txt(tile('mg')+'em')==='0.0 p.p. vs a year ago' && p.$(tile('mg')+'em').classList.contains('fl'));
+    ok('alavancagem 1,5x: AUMENTO sai em vermelho', p.txt(tile('lev')+'b')==='1.5x' && p.txt(tile('lev')+'em')==='+0.3x vs a year ago' && p.$(tile('lev')+'em').classList.contains('dn'), p.txt(tile('lev')+'em')+' '+p.$(tile('lev')+'em').className);
+    await sleep(80);
+    const pb=p.$$('#tabc .blk').filter(b=>/Share price and our target/.test(b.textContent))[0];
+    ok('preço × alvo: gráfico de 12 meses com a linha do alvo', !!pb && !!pb.querySelector('.chart svg') && /Target 15\.00/.test(pb.textContent) && /trades 50% below our target/.test(pb.textContent.replace(/\s+/g,' ')));
+    const lq=p.$$('#tabc .blk').filter(b=>/Latest quarter · 3Q26/.test(b.textContent))[0];
+    const lrow=n=>Array.from(lq.querySelectorAll('tbody tr')).filter(tr=>tr.cells[0].textContent===n)[0];
+    ok('último trimestre: receita 1.200, +20,0% nas duas comparações', !!lq && lrow('Revenue').cells[1].textContent==='1,200' && lrow('Revenue').cells[2].textContent==='+20.0%' && lrow('Revenue').cells[3].textContent==='+20.0%');
+    ok('último trimestre: dívida líquida parada, sem cor', lrow('Net debt').cells[1].textContent==='2,000' && lrow('Net debt').cells[2].classList.contains('fl'));
+    ok('"where it lives today": 4 cartões com endereço de verdade', p.$$('a.go-card').map(a=>a.getAttribute('href').split('?')[0]).join()==='/stock-guide.html#sens,/market.html,/news.html,/agenda.html');
+    p.$$('a.go-card').forEach(a=>alvos.add(a.getAttribute('href')));
+
+    click(p,tile('lev'));
+    ok('clique no quadro abre Results já na linha dele', p.$('#tabs button.on').getAttribute('data-t')==='results' && p.$('.seg[data-k="m"] button.on').getAttribute('data-v')==='lev');
+    ok('o trilho passa a manter a aba ao trocar de empresa', p.$$('.rail a.c').every(a=>/&t=results$/.test(a.getAttribute('href'))));
+    click(p,'.seg[data-k="m"] button[data-v="rev"]');
+    ok('Results: 9 linhas para escolher', p.$$('.seg[data-k="m"] button').length===9);
+    ok('trimestral, 5 anos = 20 barras', bars(p).length===20, bars(p).length);
+    click(p,'.seg[data-k="rng"] button[data-v="10"]');
+    ok('10 anos = tudo o que há (31 trimestres)', bars(p).length===31, bars(p).length);
+    click(p,'.seg[data-k="rng"] button[data-v="all"]');
+    ok('All = 31 barras', bars(p).length===31);
+    click(p,'.seg[data-k="rng"] button[data-v="5"]');
+    click(p,'.seg[data-k="per"] button[data-v="ltm"]');
+    ok('últimos 12 meses, 5 anos = 20 barras', bars(p).length===20, bars(p).length);
+    click(p,'.seg[data-k="per"] button[data-v="a"]');
+    ok('anual = 6 barras e o ano em andamento mais claro', bars(p).length===6 && bars(p).filter(r=>r.getAttribute('opacity')==='0.42').length===1, bars(p).length);
+    const ths=()=>p.$$('table.tbl.pin thead th').map(t=>t.textContent);
+    ok('anual: a tabela marca o ano em andamento como "2026 YTD"', ths().slice(-1)[0]==='2026 YTD' && ths().slice(-2)[0]==='2025', ths().join(','));
+    click(p,'.seg[data-k="per"] button[data-v="q"]');
+    click(p,'.seg[data-k="ch"] button[data-v="yoy"]');
+    ok('variação em 1 ano = 16 barras; a última (+20%) verde', bars(p).length===16 && /--up/.test(bars(p).slice(-1)[0].getAttribute('style')) && /--mute/.test(bars(p)[0].getAttribute('style')), bars(p).length);
+    click(p,'.seg[data-k="ch"] button[data-v="line"]');
+    ok('linha: sem barras, com traço', bars(p).length===0 && p.$$('#tabc .grid .blk.c8 .chart svg path').length>=1);
+    click(p,'.seg[data-k="ch"] button[data-v="bar"]');
+    const read=p.$$('#tabc .blk').filter(b=>b.querySelector('.read'))[0];
+    ok('Reading: trimestre 1.200, +20,0% e os 12 meses 4.200', !!read && /1,200/.test(read.querySelector('.hero b').textContent) && /vs2Q26\+20\.0%/.test(read.textContent.replace(/\s+/g,'')) && /Last12months4,200/.test(read.textContent.replace(/\s+/g,'')));
+    ok('todo quadro com gráfico ou tabela traz "What it shows / How to read"', p.$$('#tabc .blk').every(b=>{ const h=b.querySelector('.how'); return h && /What it shows/.test(h.textContent) && /How to read/.test(h.textContent); }));
+    const lab=k=>DICT.filter(d=>d.key===k)[0].label;
+    const rows=()=>p.$$('table.tbl.pin tbody tr');
+    ok('demonstração de resultados: 17 linhas com os rótulos do dicionário único', rows().length===17 && rows()[0].cells[0].textContent===lab('net_revenue') && rows()[16].cells[0].textContent===lab('net_income') && rows()[10].cells[0].textContent===lab('ebitda'));
+    ok('a tabela mostra os 8 últimos trimestres, do mais antigo ao mais novo', ths().length===9 && ths()[1]==='4Q24' && ths()[8]==='3Q26', ths().join(','));
+    ok('valores em milhões (arquivo em milhares ÷ 1000)', rows()[0].cells[8].textContent==='1,200' && rows()[0].cells[7].textContent==='1,000');
+    ok('linha que o regulador não traz = "n.d." (nunca zero)', Array.from(rows()[15].cells).slice(1).every(c=>c.textContent==='n.d.') && rows()[16].cells[6].textContent==='n.d.' && rows()[16].cells[8].textContent==='100');
+    ok('sem † quando a depreciação veio inteira', p.$$('table.tbl.pin sup').length===0 && !p.$$('#tabc p.note').length);
+    click(p,'.seg[data-k="stmt"] button[data-v="cf"]');
+    ok('fluxo de caixa: 7 linhas', rows().length===7 && rows()[0].cells[0].textContent===lab('ocf') && rows()[2].cells[0].textContent===lab('fcf'));
+    click(p,'.seg[data-k="stmt"] button[data-v="bs"]');
+    ok('balanço: 10 linhas; a alavancagem como múltiplo', rows().length===10 && rows()[9].cells[0].textContent===lab('nd_ebitda') && rows()[9].cells[8].textContent==='1.5x' && rows()[7].cells[8].textContent==='2,000');
+    const fb=p.$$('#tabc .blk').filter(b=>/Filings and restatements/.test(b.textContent))[0];
+    const lk=Array.from(fb.querySelectorAll('a.lnk'));
+    ok('entregas: 8 linhas com o link do documento', lk.length===8 && /10 filings read since 1Q19 · 1 filed again · 1 figures changed/.test(fb.textContent.replace(/\s+/g,' ')), fb.querySelector('.sentence').textContent);
+    ok('entrega sem trimestre (data de referência torta no regulador) fica fora da lista e da contagem', !/NumeroSequencialDocumento=9/.test(fb.innerHTML) && !/5 Jan 2027/.test(fb.textContent) && fb.querySelectorAll('.two > div')[0].querySelectorAll('tbody tr').length===8);
+    ok('link do regulador em https, em aba nova e com rel="noopener"', lk.every(a=>/^https:\/\/www\.rad\.cvm\.gov\.br\//.test(a.getAttribute('href')) && a.getAttribute('target')==='_blank' && a.getAttribute('rel')==='noopener'));
+    ok('a entrega refeita aparece com a versão', /3Q26ITRv2 · 2 versions29 Oct 2026/.test(fb.querySelector('tbody tr').textContent.replace(/\s+/g,' ').replace(/ (?=ITR|v2|29)/g,'')), fb.querySelector('tbody tr').textContent);
+    const rr=fb.querySelectorAll('.two > div')[1].querySelector('tbody tr');
+    ok('reapresentação: trimestre, linha, original, atual e variação', Array.from(rr.cells).map(c=>c.textContent).join('|')==='4Q25|'+lab('ebit')+'|500|450|-10.0%', Array.from(rr.cells).map(c=>c.textContent).join('|'));
+    ok('notas de conferência recolhidas, com a contagem', /\(1\)/.test(fb.querySelector('details.chk summary').textContent) && !fb.querySelector('details.chk').open);
+
+    /* as abas que ainda moram nas páginas de hoje */
+    const prox={operations:'/quarterly.html#co/VALE',sensitivity:'/stock-guide.html#sens',market:'/market.html?t=',news:'/news.html?q=Vale'};
+    let abasOk=true; det=[];
+    for(const t of Object.keys(prox)){ click(p,'#tabs button[data-t="'+t+'"]'); const ls=p.$$('#tabc a.btn-go').map(a=>a.getAttribute('href'));
+      if(!p.$('#tabc .panel.soon')||!ls.some(h=>h.indexOf(prox[t])===0)){ abasOk=false; det.push(t+':'+ls.join(',')); } ls.forEach(h=>alvos.add(h)); }
+    ok('Operations, Sensitivity, Market e News: quadro "next" + link de verdade para onde está hoje', abasOk, det.join(' '));
+    click(p,'#tabs button[data-t="valuation"]');
+    const vt=p.$$('#tabc table.tbl tbody tr').map(tr=>Array.from(tr.cells).map(c=>c.textContent).join('|'));
+    ok('Valuation: os 4 indicadores dos 2 anos do Stock Guide', vt.join(' / ')==='EV / EBITDA|3.0x|2.2x / Net debt / EBITDA|0.5x|0.2x / P / CE|4.0x|3.3x / Dividend yield|5.0%|6.0%', vt.join(' / '));
+    ok('Valuation: anos no cabeçalho e valor de mercado em US$', p.$$('#tabc table.tbl thead th').map(t=>t.textContent).join('|')==='|2027E|2028E' && /Market cap ?US\$ 200 mn/.test(p.txt('#tabc .facts')), p.txt('#tabc .facts'));
+    ok('Valuation: leva à comp table', p.$$('#tabc a.btn-go').some(a=>a.getAttribute('href')==='/stock-guide.html#comp'));
+    p.close();
+
+    /* Aura: a nota da depreciação e o † */
+    p=await open('company',base({search:'?c=aura&t=results&m=ebitda'}));
+    ok('endereço abre direto em Results na linha pedida', p.$('#tabs button.on').getAttribute('data-t')==='results' && p.$('.seg[data-k="m"] button.on').getAttribute('data-v')==='ebitda');
+    ok('Aura no Stock Guide em US$ (a linha AUGO)', /US\$ /.test(p.txt('.hd .nums .n')));
+    ok('Aura: a nota do EBITDA aparece embaixo do gráfico', p.$$('#tabc .grid .blk.c8 p.note').map(e=>e.textContent).join()==='NOTE-EBITDA (fictitious)');
+    ok('Aura: † no trimestre só-custo (depreciação e EBITDA) + a explicação', p.$$('table.tbl.pin sup').length===2 && p.$$('table.tbl.pin tbody tr')[9].cells[7].querySelector('sup') && /† Depreciation booked in cost of sales only/.test(p.txt('#tabc')));
+    click(p,'.seg[data-k="m"] button[data-v="mg"]');
+    ok('Aura: margem usa a nota da depreciação', p.$$('#tabc .grid .blk.c8 p.note').map(e=>e.textContent).join()==='NOTE-DA (fictitious)');
+    click(p,'.seg[data-k="m"] button[data-v="rev"]');
+    ok('Aura: receita não leva nota', p.$$('#tabc .grid .blk.c8 p.note').length===0);
+    p.close();
+
+    /* empresa sem demonstrações ligadas */
+    p=await open('company',base({search:'?c=hudbay'}));
+    ok('sem pacote: Overview sem os quadros, com preço × alvo e o aviso', !p.$('button.tile') && /Statements not connected yet/.test(p.txt('#tabc')) && /Share price and our target/.test(p.txt('#tabc')) && !p.$('#dlall') && /Statements: not connected yet/.test(p.txt('.hd-foot')));
+    ok('Hudbay: preço em C$ e os múltiplos na moeda do modelo', /C\$ 20\.00/.test(p.txt('.hd .nums')) && /4\.5x/.test(p.txt('.hd .nums')));
+    ok('fora do Quarterly: nenhum botão para lá', !p.$$('#tabc a').some(a=>/quarterly/.test(a.getAttribute('href'))));
+    click(p,'#tabs button[data-t="results"]');
+    ok('Results sem pacote: vazio honesto, sem gráfico nem tabela', /Statements not connected yet/.test(p.txt('#tabc')) && !p.$('#tabc svg') && !p.$('#tabc table') && !p.$$('#tabc a').some(a=>/quarterly/.test(a.getAttribute('href'))));
+    click(p,'#tabs button[data-t="operations"]');
+    ok('Operations fora do Quarterly: quadro "next" sem link', !!p.$('#tabc .panel.soon') && !p.$('#tabc a.btn-go') && !/Quarterly/.test(p.txt('#tabc')));
+    p.close();
+    p=await open('company',base({search:'?c=cmpc&t=results'}));
+    ok('sem pacote mas com página no Quarterly: o botão leva à empresa certa', p.$$('#tabc a.btn-go').map(a=>a.getAttribute('href')).join()==='/quarterly.html#co/CMPC'); p.close();
+    p=await open('company',base({search:'?c=ero&t=valuation'}));
+    ok('empresa sem linha no Stock Guide: cabeçalho com "—" e aviso em Valuation', /—/.test(p.txt('.hd .nums .n')) && /Stock Guide indicators are unavailable/.test(p.txt('#tabc')) && p.txt('.hd h1')==='Ero Copper', p.txt('.hd h1')); p.close();
+
+    /* apelidos e endereços tortos */
+    p=await open('company',base({search:'?c=VALE3&t=xxx'}));
+    ok('qualquer nome da empresa no endereço abre a página dela; aba inválida = Overview', p.txt('.hd h1')==='Vale' && p.$('#tabs button.on').getAttribute('data-t')==='overview'); p.close();
+    p=await open('company',base({search:'?c=nao-existe'}));
+    ok('empresa desconhecida cai na 1ª da lista', p.txt('.hd h1')==='Vale'); p.close();
+    p=await open('company',base({search:'?c=vale&t=results&m=zzz'}));
+    ok('linha desconhecida em Results cai na receita', p.$('.seg[data-k="m"] button.on').getAttribute('data-v')==='rev'); p.close();
+
+    /* ════ o que os links prometem existe ════ */
+    const caminhos=Array.from(new Set(Array.from(alvos).map(h=>h.split('#')[0].split('?')[0])));
+    const resp=await Promise.all(caminhos.map(c=>fetch(c,{method:'GET'}).then(r=>r.ok,()=>false)));
+    ok('todo link das páginas aponta para uma página que existe', caminhos.length>=5 && resp.every(Boolean), caminhos.filter((c,i)=>!resp[i]).join(',')||caminhos.join(','));
+    p=await open('coverage',base());
+    const QTR=p.w.IBBAHub.QUARTERLY.slice().sort().join(), man=Array.from(new Set(window.QL.MANIFESTS.map(m=>C.of(m.id)))).sort().join();
+    ok('quem "tem página no Quarterly" = os modelos de quarterly-lib.js', QTR===man && p.w.IBBAHub.QUARTERLY.length===14, QTR+' × '+man); p.close();
+  }catch(e){ ok('a bateria rodou até o fim', false, String(e&&e.stack||e).slice(0,400)); }
+  try{ localStorage.removeItem('ibba_cohub_on'); }catch(e){}
+  Array.from(document.querySelectorAll('iframe')).forEach(f=>f.remove());
+  const pass=R.filter(x=>x.startsWith('PASS')).length, fail=R.length-pass;
+  document.getElementById('out').textContent=(fail?'❌ ':'✅ ')+pass+'/'+R.length+' PASS\n\n'+R.join('\n');
+  return {pass, fail, total:R.length};
+};
+window.__RUN__();
+</script>

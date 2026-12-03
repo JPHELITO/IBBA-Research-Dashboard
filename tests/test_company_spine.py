@@ -571,6 +571,29 @@ def test_pacote_da_empresa_vem_em_colunas_alinhadas(fontes):
     assert len(pac["filings"]) == 8 and pac["scale"] == "thousand"
 
 
+def test_arquivos_do_site_um_por_empresa_mais_dicionario_e_indice(tmp_path, fontes):
+    """O que a página das empresas lê: <co>.json + dictionary.json + index.json. Regravar não apaga quem não veio."""
+    info: dict = {}
+    linhas = S.montar(fontes, {}, [], info)
+    pacs = S.pacotes(linhas, S.conferir(linhas, fontes, info), [], S.entregas(fontes), EMP, "2031-12-31")
+    co = EMP[T]["co"]
+    pasta = str(tmp_path / "company-data")
+    ix = S.gravar_site(pacs, pasta, "2031-12-31")
+    assert sorted(os.listdir(pasta)) == sorted([f"{co}.json", "dictionary.json", "index.json"])
+    with open(os.path.join(pasta, f"{co}.json"), encoding="utf-8") as f:
+        assert json.load(f) == pacs[co]                       # o arquivo é o pacote, sem perder nada
+    c = ix["companies"][co]
+    assert (c["quarters"], c["first"], c["last"], c["regulator"]) == (8, "2030Q1", "2031Q4", "cvm")
+    assert c["last_filing"]["quarter"] == "2031Q4" and c["last_filing"]["doc"] == "DFP"
+    with open(os.path.join(pasta, "dictionary.json"), encoding="utf-8") as f:
+        assert [d["key"] for d in json.load(f)] == list(S.CHAVES)
+    assert S.ler_pacotes(pasta) == pacs                       # o índice e o dicionário não são lidos como empresa
+    # rodada parcial (nenhuma empresa veio): o arquivo e a linha do índice de quem já estava continuam lá
+    ix2 = S.gravar_site({}, pasta, "2032-01-05")
+    assert ix2["companies"][co] == c and ix2["generated"] == "2032-01-05"
+    assert os.path.exists(os.path.join(pasta, f"{co}.json"))
+
+
 def test_espinha_e_robo_dao_o_mesmo_numero(modelo):
     """A leitura rápida da espinha × a leitura do quarterly.py no mesmo zip: diferença zero nas colunas do robô."""
     esp, rob = [], []
@@ -760,3 +783,20 @@ def test_novidade_e_so_o_que_o_zip_ainda_nao_tem(tmp_path, monkeypatch, modelo):
     trocado = E.novidades(EMP, zip_, dt.date(2031, 11, 10), str(tmp_path / "b"),
                           lambda url: lista if "GetList" in url else pacote(xml_itr(modelo, 2031, 2)), avisos2)
     assert trocado == [] and len(avisos2) == 1 and "não é o pedido" in avisos2[0]
+
+
+def test_nota_do_lucro_sai_em_ingles_e_presa_ao_trimestre():
+    # o aviso do robô (português, milhar com ponto) → nota da página (inglês, milhar com vírgula, trimestre do fim da janela)
+    n = S.nota_do_lucro("XPTO3 2031-04-01→2031-06-30 (ITR): 3.11.01 1.234.000 + 3.11.02 -5.000 ≠ 3.11 1.300.000 — usado o 3.11.01")
+    assert n == {"company": "XPTO3", "quarter": "2031Q2", "check": "C4", "level": "warn",
+                 "detail": "ITR, window 2031-04-01 to 2031-06-30: shareholders' net income 1,234,000 + minorities -5,000 "
+                           "≠ consolidated net income 1,300,000; the shareholders' line is used as filed"}
+    # janela do ano (DFP) → 4º trimestre; janela que não fecha trimestre → sem trimestre, mas a nota fica
+    assert S.nota_do_lucro("XPTO3 2031-01-01→2031-12-31 (DFP): 3.11.01 9 + 3.11.02 1 ≠ 3.11 11 — usado o 3.11.01")["quarter"] == "2031Q4"
+    assert S.nota_do_lucro("XPTO3 2031-01-01→2031-01-31 (ITR): 3.11.01 9 + 3.11.02 1 ≠ 3.11 11 — usado o 3.11.01")["quarter"] == ""
+    # formato desconhecido passa como veio, com a empresa na frente
+    cru = S.nota_do_lucro("XPTO3 alguma coisa nova")
+    assert cru["detail"] == "XPTO3 alguma coisa nova" and cru["company"] == "XPTO3" and cru["quarter"] == ""
+    # e é o texto que o robô escreve HOJE: se o quarterly.py mudar a frase, este teste avisa
+    fonte = open(os.path.join(BASE, "..", "_shared", "quarterly.py"), encoding="utf-8").read()
+    assert "≠ 3.11 " in fonte and "— usado o 3.11.01" in fonte

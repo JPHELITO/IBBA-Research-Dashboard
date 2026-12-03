@@ -493,6 +493,23 @@ def _dif(a, b) -> float | None:
     return None if a is None or b is None else abs(a - b)
 
 
+_AVISO_LUCRO = re.compile(r"^(\S+) (\d{4}-\d{2}-\d{2})→(\d{4}-\d{2}-\d{2}) \((\w+)\): 3\.11\.01 (\S+) \+ 3\.11\.02 (\S+) ≠ 3\.11 (\S+) — usado o 3\.11\.01$")
+
+
+def nota_do_lucro(aviso: str) -> dict:
+    """O aviso do quarterly.py "a divisão do lucro não fecha" (registro do robô, em português) vira a nota C4 da
+    página: em inglês, como as outras, e presa ao trimestre em que a janela termina. Aviso em formato que não
+    conheço passa como veio (e sem trimestre) — antes aparecer torto do que sumir."""
+    m = _AVISO_LUCRO.match(aviso.strip())
+    if not m:
+        return {"company": aviso.split(" ")[0], "quarter": "", "check": "C4", "level": "warn", "detail": aviso}
+    t, ini, fim, doc, acion, mino, cons = m.groups()
+    en = lambda s: s.replace(".", ",")                  # milhar do robô (ponto) → o da página (vírgula)
+    return {"company": t, "quarter": Q._tri(fim) or "", "check": "C4", "level": "warn",
+            "detail": f"{doc}, window {ini} to {fim}: shareholders' net income {en(acion)} + minorities {en(mino)} "
+                      f"≠ consolidated net income {en(cons)}; the shareholders' line is used as filed"}
+
+
 def conferir(linhas: list[dict], fontes: list[dict], info: dict) -> list[dict]:
     """→ [{company, quarter, check, level (block|warn|note), detail}]. block = a demonstração daquele trimestre não
     deve ser publicada; warn = publica e marca; note = vira anotação na página."""
@@ -546,7 +563,7 @@ def conferir(linhas: list[dict], fontes: list[dict], info: dict) -> list[dict]:
                                   f"the original {ano} filings are kept for the whole year"})
     # C4 divisão do lucro que não fecha (aviso do quarterly.py)
     for a in Q.avisos_do_lucro(fontes):
-        out.append({"company": a.split(" ")[0], "quarter": "", "check": "C4", "level": "warn", "detail": a})
+        out.append(nota_do_lucro(a))
     for (t, tri) in sorted(info.get("sem_minoritarios") or ()):
         out.append({"company": t, "quarter": tri, "check": "C4", "level": "note",
                     "detail": "no profit split filed; the balance sheet shows no minorities → consolidated = shareholders"})
@@ -680,6 +697,50 @@ def pacotes(linhas: list[dict], confs: list[dict], revs: list[dict], docs: list[
 
 def dicionario_json() -> list[dict]:
     return [{"key": k, "label": n, "statement": s, "kind": tp, "rule": r} for k, n, s, tp, r in DICIONARIO]
+
+
+def gravar_site(pacs: dict[str, dict], pasta: str, gerado: str | None = None) -> dict:
+    """Os arquivos que a página das empresas lê (PLANO 20.5): `<co>.json` por empresa, `dictionary.json` e o `index.json`
+    (o que existe, de quando a quando, e a última entrega — a tela decide o que mostrar sem baixar os nove pacotes).
+    Só fato público do regulador. Pacote de empresa que não veio nesta rodada fica como estava (nunca apaga)."""
+    os.makedirs(pasta, exist_ok=True)
+    indice: dict = {"generated": gerado or "", "dictionary_version": VERSAO_DICIONARIO, "companies": {}}
+    velho = os.path.join(pasta, "index.json")
+    if os.path.exists(velho):                               # rodada parcial: quem não veio continua no índice
+        try:
+            with open(velho, encoding="utf-8") as f:
+                indice["companies"] = dict(json.load(f).get("companies") or {})
+        except (OSError, ValueError):
+            pass
+    for co, p in sorted(pacs.items()):
+        if not p.get("quarters"):
+            continue
+        with open(os.path.join(pasta, f"{co}.json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump(p, f, ensure_ascii=False, separators=(",", ":"))
+        ult = max(p.get("filings") or [{}], key=lambda d: (d.get("last_received") or "", d.get("quarter") or ""))
+        indice["companies"][co] = {
+            "name": p["name"], "regulator": p["regulator"], "filed_as": p["filed_as"], "currency": p["currency"],
+            "scale": p["scale"], "quarters": len(p["quarters"]), "first": p["quarters"][0], "last": p["quarters"][-1],
+            "generated": p.get("generated") or gerado or "",
+            "last_filing": {k: ult.get(k) for k in ("doc", "refer", "quarter", "version", "last_received", "link")} if ult else None,
+        }
+    with open(os.path.join(pasta, "dictionary.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(dicionario_json(), f, ensure_ascii=False, separators=(",", ":"))
+    with open(velho, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(indice, f, ensure_ascii=False, indent=1, sort_keys=True)
+    return indice
+
+
+def ler_pacotes(pasta: str) -> dict[str, dict]:
+    """Os pacotes já gravados por uma rodada (`--saida`/pacotes) — para regravar o site sem montar tudo de novo."""
+    out = {}
+    for n in sorted(os.listdir(pasta)):
+        if n.endswith(".json") and n not in ("dictionary.json", "index.json"):
+            with open(os.path.join(pasta, n), encoding="utf-8") as f:
+                p = json.load(f)
+            if isinstance(p, dict) and p.get("co") and p.get("quarters"):
+                out[p["co"]] = p
+    return out
 
 
 # ── conferência cruzada: espinha × robô do Quarterly ─────────────────────────
@@ -834,6 +895,8 @@ def main(argv=None) -> int:
     ap.add_argument("--notas", metavar="ARQ", help="livro da depreciação lida nas notas explicativas (cvm_notes.py); "
                     "padrão: _shared/cvm_notes_ledger.json")
     ap.add_argument("--sem-notas", action="store_true", help="não usa o livro das notas (Aura fica sem depreciação)")
+    ap.add_argument("--site", metavar="PASTA", help="grava também os arquivos que a página das empresas lê "
+                    "(company-data/: um .json por empresa + dictionary.json + index.json)")
     a = ap.parse_args(argv)
     hoje = Q.hoje_sp()
     anos = a.anos or list(range(2010, hoje.year + 1))
@@ -896,6 +959,8 @@ def main(argv=None) -> int:
             excel(p, os.path.join(a.saida, f"{co}_spine.xlsx"))
     with open(os.path.join(a.saida, "pacotes", "dictionary.json"), "w", encoding="utf-8") as f:
         json.dump(dicionario_json(), f, ensure_ascii=False, indent=1)
+    if a.site:
+        gravar_site(pacs, a.site, hoje.isoformat())
     escalas = sorted(set().union(*(f["escalas"] for f in fontes)))
     resumo = {"gerado": hoje.isoformat(), "anos": [min(anos), max(anos)], "empresas": len(pacs),
               "trimestres": len(linhas), "por_empresa": {emp[t]["co"]: sum(1 for l in linhas if l["company"] == t) for t in emp},

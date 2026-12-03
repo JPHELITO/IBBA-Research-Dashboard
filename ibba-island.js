@@ -230,7 +230,7 @@ html.isl-on.isl-home{--hub-palco-reserva:calc(660px + 56px / var(--app-scale,1))
   var SVG_DOC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>';
   var SVG_CM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>';
   var NAMES = { 'gnav-mm': 'Metals & Mining', 'gnav-pp': 'Pulp & Paper', 'gnav-sg': 'Stock Guide', 'gnav-market': 'Market' };
-  var PAGE_NAMES = { '/market-watch.html': 'Market Watch', '/quarterly.html': 'Quarterly', '/data.html': 'Data', '/agenda.html': 'Calendar' };
+  var PAGE_NAMES = { '/market-watch.html': 'Market Watch', '/quarterly.html': 'Quarterly', '/data.html': 'Data', '/agenda.html': 'Calendar', '/coverage.html': 'Coverage' };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function txt(el) { return el ? String(el.textContent || '').replace(/▾/g, '').replace(/\s+/g, ' ').trim() : ''; }
   function desktop() { return window.innerWidth > 900; }
@@ -614,6 +614,7 @@ html.isl-on.isl-home{--hub-palco-reserva:calc(660px + 56px / var(--app-scale,1))
     if (!now) return;
     var head = cur(), name = 'Home', sub = '';
     var here = (location.pathname || '/').toLowerCase();
+    if (here === '/company.html') here = '/coverage.html';   // a página de uma empresa mora dentro de Coverage
     if (head) {
       var grp = head.parentNode && head.parentNode.classList && head.parentNode.classList.contains('gn-group') ? head.parentNode : null;
       if (grp) {
@@ -656,6 +657,7 @@ html.isl-on.isl-home{--hub-palco-reserva:calc(660px + 56px / var(--app-scale,1))
     'stock-guide.html#comp': 'comp table valuation multiples ev ebitda target price rating comps múltiplos',
     'stock-guide.html#sens': 'sensitivity grid scenarios sensibilidade cenários',
     'quarterly.html': 'quarterly results earnings resultados trimestre',
+    'coverage.html': 'coverage companies company empresas cobertura statements demonstrações filings',
     'news.html': 'news hunter headlines notícias manchetes', 'agenda.html': 'calendar events agenda earnings dates eventos',
     'data.html': 'data sources glossary freshness fontes glossário', 'market.html': 'market stocks chart performance ações',
     'tab=baskets': 'baskets cestas groups', 'tab=commodities': 'commodities prices', 'tab=short': 'short interest aluguel',

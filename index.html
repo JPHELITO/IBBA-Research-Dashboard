@@ -1811,6 +1811,7 @@ function applyFlags(flags, isAdmin){
   // página Data — senão o cliente clica no item e leva um 'Unavailable'.
   try{ localStorage.setItem('ibba_data_on', (on['data_page']===true||isAdmin)?'1':'0'); }catch(e){}
   try{ localStorage.setItem('ibba_quarterly_on', (on['quarterly']===true||isAdmin)?'1':'0'); }catch(e){}   // item Quarterly do menu
+  try{ localStorage.setItem('ibba_cohub_on', on['company_hub']===true?'1':'0'); if(window.__gnavCohub) window.__gnavCohub(on['company_hub']===true||isAdmin); }catch(e){}   // item Coverage do menu (só a flag: admin o menu reconhece sozinho)
   // Market ▾ do menu: as abas internas (Commodities, Short Interest…) só abrem com a flag market_watch. Grava só
   // a flag — admin o menu já reconhece pelo ibba_is_admin, e assim o recado não vaza p/ outro login no navegador
   try{ localStorage.setItem('ibba_mw_on', on['market_watch']===true?'1':'0'); }catch(e){}

@@ -1,0 +1,177 @@
+{
+ "companies": {
+  "aura": {
+   "currency": "BRL",
+   "filed_as": "AURA33",
+   "first": "2019Q1",
+   "generated": "2026-12-03",
+   "last": "2026Q3",
+   "last_filing": {
+    "doc": "ITR",
+    "last_received": "2026-11-05",
+    "link": "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162081",
+    "quarter": "2026Q3",
+    "refer": "2026-09-30",
+    "version": 1
+   },
+   "name": "Aura Minerals",
+   "quarters": 31,
+   "regulator": "cvm",
+   "scale": "thousand"
+  },
+  "cmin": {
+   "currency": "BRL",
+   "filed_as": "CMIN3",
+   "first": "2019Q1",
+   "generated": "2026-12-03",
+   "last": "2026Q3",
+   "last_filing": {
+    "doc": "ITR",
+    "last_received": "2026-11-12",
+    "link": "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162505",
+    "quarter": "2026Q3",
+    "refer": "2026-09-30",
+    "version": 1
+   },
+   "name": "CSN Mineração",
+   "quarters": 31,
+   "regulator": "cvm",
+   "scale": "thousand"
+  },
+  "csn": {
+   "currency": "BRL",
+   "filed_as": "CSNA3",
+   "first": "2010Q1",
+   "generated": "2026-12-03",
+   "last": "2026Q3",
+   "last_filing": {
+    "doc": "ITR",
+    "last_received": "2026-11-12",
+    "link": "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162507",
+    "quarter": "2026Q3",
+    "refer": "2026-09-30",
+    "version": 1
+   },
+   "name": "CSN",
+   "quarters": 67,
+   "regulator": "cvm",
+   "scale": "thousand"
+  },
+  "gerdau": {
+   "currency": "BRL",
+   "filed_as": "GGBR4",
+   "first": "2010Q1",
+   "generated": "2026-12-03",
+   "last": "2026Q3",
+   "last_filing": {
+    "doc": "ITR",
+    "last_received": "2026-10-26",
+    "link": "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161844",
+    "quarter": "2026Q3",
+    "refer": "2026-09-30",
+    "version": 1
+   },
+   "name": "Gerdau",
+   "quarters": 67,
+   "regulator": "cvm",
+   "scale": "thousand"
+  },
+  "irani": {
+   "currency": "BRL",
+   "filed_as": "RANI3",
+   "first": "2010Q1",
+   "generated": "2026-12-03",
+   "last": "2026Q3",
+   "last_filing": {
+    "doc": "ITR",
+    "last_received": "2026-10-30",
+    "link": "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161913",
+    "quarter": "2026Q3",
+    "refer": "2026-09-30",
+    "version": 1
+   },
+   "name": "Irani",
+   "quarters": 67,
+   "regulator": "cvm",
+   "scale": "thousand"
+  },
+  "klabin": {
+   "currency": "BRL",
+   "filed_as": "KLBN11",
+   "first": "2010Q1",
+   "generated": "2026-12-03",
+   "last": "2026Q3",
+   "last_filing": {
+    "doc": "ITR",
+    "last_received": "2026-10-28",
+    "link": "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161867",
+    "quarter": "2026Q3",
+    "refer": "2026-09-30",
+    "version": 1
+   },
+   "name": "Klabin",
+   "quarters": 67,
+   "regulator": "cvm",
+   "scale": "thousand"
+  },
+  "suzano": {
+   "currency": "BRL",
+   "filed_as": "SUZB3",
+   "first": "2010Q1",
+   "generated": "2026-12-03",
+   "last": "2026Q3",
+   "last_filing": {
+    "doc": "ITR",
+    "last_received": "2026-11-05",
+    "link": "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162068",
+    "quarter": "2026Q3",
+    "refer": "2026-09-30",
+    "version": 1
+   },
+   "name": "Suzano",
+   "quarters": 67,
+   "regulator": "cvm",
+   "scale": "thousand"
+  },
+  "usiminas": {
+   "currency": "BRL",
+   "filed_as": "USIM5",
+   "first": "2010Q1",
+   "generated": "2026-12-03",
+   "last": "2026Q3",
+   "last_filing": {
+    "doc": "ITR",
+    "last_received": "2026-10-30",
+    "link": "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161914",
+    "quarter": "2026Q3",
+    "refer": "2026-09-30",
+    "version": 1
+   },
+   "name": "Usiminas",
+   "quarters": 67,
+   "regulator": "cvm",
+   "scale": "thousand"
+  },
+  "vale": {
+   "currency": "BRL",
+   "filed_as": "VALE3",
+   "first": "2010Q1",
+   "generated": "2026-12-03",
+   "last": "2026Q3",
+   "last_filing": {
+    "doc": "ITR",
+    "last_received": "2026-10-29",
+    "link": "http://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161911",
+    "quarter": "2026Q3",
+    "refer": "2026-09-30",
+    "version": 2
+   },
+   "name": "Vale",
+   "quarters": 67,
+   "regulator": "cvm",
+   "scale": "thousand"
+  }
+ },
+ "dictionary_version": 1,
+ "generated": "2026-12-03"
+}
