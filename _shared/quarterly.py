@@ -574,6 +574,16 @@ def _guardar(dest: dict, k: tuple, valores: dict, lucro_antigo: set | None) -> N
             lucro_antigo.add(k)
 
 
+def dre_em_branco(contas: dict[str, float]) -> bool:
+    """A companhia deixou os TOTAIS da DRE zerados com as parcelas preenchidas. Medido nas 9 brasileiras, 2010→2026:
+    acontece em UM formulário — o ITR do 2T22 da Aura (v2), com lucro bruto, despesas, EBIT e LAIR = 0 nas colunas de
+    2022 E nas de comparação de 2021. Janela assim não é uma versão mais nova do número, é formulário incompleto:
+    não entra, e a entrega anterior do mesmo período continua valendo (antes disto o 2T21 da Aura saía com lucro
+    bruto e EBIT = 0, porque "a mais nova vence")."""
+    rec, custo = contas.get("3.01"), contas.get("3.02")
+    return (not contas.get("3.03")) and rec is not None and custo is not None and abs(rec + custo) > TOL_LUCRO
+
+
 def _acumular(fontes: list[dict], chave: str, met, iso: dict, ytd: dict,
               doc_de: dict | None = None, lucro_antigo: set | None = None) -> None:
     """Separa as janelas em ISOLADAS (3 meses) e ACUMULADAS (começam em 1º de janeiro),
@@ -582,6 +592,8 @@ def _acumular(fontes: list[dict], chave: str, met, iso: dict, ytd: dict,
         for (t, ini, fim), contas in f[chave].items():
             m, tri = _meses(ini, fim), _tri(fim)
             if not m or not tri:
+                continue
+            if chave == "dre" and dre_em_branco(contas):
                 continue
             valores = met(contas, f["rot"][chave].get((t, ini, fim), {}), t, f)
             # a lista de fontes vem do ano mais RECENTE para o mais antigo, e a reapresentação mais nova é a
