@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><title>topnav — item Coverage (Company Hub)</title>
+<body><pre id="out">rodando…</pre>
+<script>
+// O item "Coverage" do menu (Stock Guide ▾) nasce escondido e só aparece para quem pode abrir a página: admin sempre;
+// cliente com a flag company_hub (recado ibba_cohub_on, gravado pela home e pelas páginas do hub ao ler as flags).
+// ?probe= é o próprio teste abrindo esta página num iframe p/ conferir como o menu NASCE com cada recado.
+const PB=new URLSearchParams(location.search).get('probe');
+try{ localStorage.removeItem('ibba_cohub_on'); localStorage.removeItem('ibba_is_admin');
+  if(PB==='on') localStorage.setItem('ibba_cohub_on','1');
+  if(PB==='off') localStorage.setItem('ibba_cohub_on','0');
+  if(PB==='admin') localStorage.setItem('ibba_is_admin','1'); }catch(e){}
+</script>
+<script src="/topnav.js"></script>
+<script>
+const R=[], ok=(n,c,d='')=>R.push((c?'PASS':'FAIL')+' · '+n+(d?'  ['+d+']':''));
+const $=s=>document.querySelector(s), $$=s=>[].slice.call(document.querySelectorAll(s));
+const vis=el=>!!el && el.style.display!=='none';
+window.__RUN__=async function(){
+  R.length=0;
+  const back=location.pathname+location.search+location.hash;
+  try{
+    const d=$('#gnav-sg .gn-drop a.gn-cohub'), m=$('a.gnm-cohub');
+    ok('o item existe no desktop e no celular e leva a /coverage.html', !!d && !!m && d.getAttribute('href')==='/coverage.html' && m.getAttribute('href')==='/coverage.html');
+    ok('fica no Stock Guide ▾, depois do Quarterly', $$('#gnav-sg .gn-drop a').map(a=>a.textContent.trim()).join('|')==='Comp Table|Sensitivity|Quarterly|Coverage', $$('#gnav-sg .gn-drop a').map(a=>a.textContent.trim()).join('|'));
+    ok('sem recado e sem admin: nasce escondido (desktop e celular)', !vis(d) && !vis(m));
+    __gnavCohub(true);
+    ok('a página avisa que pode → aparece', vis(d) && vis(m));
+    __gnavCohub(false);
+    ok('a página avisa que não pode → some', !vis(d) && !vis(m));
+
+    // a luz do menu: Coverage e a página de uma empresa acendem o Stock Guide (no desktop, linha de página sem #âncora não
+    // acende — a regra de sempre, igual ao Quarterly; a ilha escreve "Stock Guide · Coverage") e a linha Coverage no celular
+    __gnavCohub(true);
+    const head=$('#gnav-sg .gn-item'), lit=()=>$$('#gnav-sg .gn-drop a.on').map(a=>a.textContent.trim()).join(',');
+    history.replaceState(null,'','/coverage.html?g=steel'); __gnavMarkCurrent();
+    const mob=()=>m.classList.contains('on');
+    ok('em /coverage.html acende o Stock Guide (e a linha Coverage no celular)', head.classList.contains('on') && mob() && lit()==='', lit());
+    history.replaceState(null,'','/company.html?c=vale&t=results'); __gnavMarkCurrent();
+    ok('a página de uma empresa mora dentro de Coverage', head.classList.contains('on') && mob() && lit()==='', lit());
+    history.replaceState(null,'','/stock-guide.html#sens'); __gnavMarkCurrent();
+    ok('sem regressão: #sens acende só Sensitivity', lit()==='Sensitivity', lit());
+    history.replaceState(null,'','/quarterly.html'); __gnavMarkCurrent();
+    // (a folha do celular só ACENDE linhas — uma página de verdade nunca troca de caminho sem recarregar —, por isso aqui não se confere o apagar)
+    ok('sem regressão: Quarterly segue acendendo o Stock Guide e a sua linha', head.classList.contains('on') && lit()==='' && $('a.gnm-quarterly').classList.contains('on'));
+    history.replaceState(null,'',back);
+
+    const probe=async q=>{ const f=document.createElement('iframe'); f.style.cssText='width:1300px;height:120px;border:0';
+      const loaded=new Promise(r=>f.onload=r); f.src='/tests/test_topnav_cohub.html?probe='+q; document.body.appendChild(f);
+      await loaded; const a=f.contentDocument.querySelector('#gnav-sg .gn-drop a.gn-cohub'), b=f.contentDocument.querySelector('a.gnm-cohub');
+      const r=[!!a && a.style.display!=='none', !!b && b.style.display!=='none']; f.remove(); return r.join(); };
+    ok('recado ibba_cohub_on=1 → nasce à vista', await probe('on')==='true,true');
+    ok('recado ibba_cohub_on=0 → nasce escondido', await probe('off')==='false,false');
+    ok('admin (ibba_is_admin=1) → nasce à vista mesmo sem a flag', await probe('admin')==='true,true');
+  }catch(e){ ok('exceção: '+e.message, false); }
+  finally{ try{ history.replaceState(null,'',back); localStorage.removeItem('ibba_cohub_on'); localStorage.removeItem('ibba_is_admin'); }catch(e){} }
+  const pass=R.filter(x=>x.startsWith('PASS')).length, fail=R.length-pass;
+  document.getElementById('out').textContent=(fail?'❌ ':'✅ ')+pass+'/'+R.length+' PASS\n\n'+R.join('\n');
+  return {pass, fail, total:R.length};
+};
+</script></body>

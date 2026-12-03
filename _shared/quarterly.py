@@ -43,6 +43,26 @@ AVISO — trimestre entregue há até 21 dias, de empresa com modelo publicado q
 trimestre, vira e-mail para o analista subir o modelo (um por empresa e trimestre, lembrado no
 update_log). Carga de histórico nunca avisa: o documento é velho.
 
+LUCRO (Company Hub, etapa 0 — 24/11/2026). `net_income` é SEMPRE o lucro dos acionistas (3.11.01) e
+`net_income_consolidated` é o 3.11 (com os minoritários). Antes, quando a empresa deixava a divisão zerada, o robô
+trocava calado para o consolidado → a série da Klabin misturava as duas definições (1T26 controlador, 2T26/3T26
+consolidado: 1T+2T+3T ≠ 9 meses). Agora, em ordem:
+  1. divisão informada (3.11.01 ou 3.11.02 ≠ 0) → 3.11.01; se não fecha com o 3.11, ainda vale o 3.11.01 da
+     empresa (vira aviso). 3.11.01 = 0 com minoritários ≠ 0 (o formulário trouxe o consolidado e os minoritários,
+     e zerou a linha dos acionistas: Usiminas 1T23, CSN Mineração 3T26) → 3.11 − 3.11.02, pela identidade do próprio
+     formulário (3.11 = 3.11.01 + 3.11.02) — conferido: na CSN Mineração 3T25 dá EXATAMENTE o 3.11.01 da entrega original;
+  2. divisão ausente na entrega mais nova → a mais nova ANTERIOR que informa (a comparação do ano seguinte às vezes
+     vem sem a divisão que o formulário original tinha: Klabin 3T24);
+  3. ninguém informa, mas o próprio balanço prova que NÃO há minoritários (2.03.09 = 0 no início e no fim do
+     trimestre) → controlador = consolidado (CSN Mineração até 2024, Irani desde 2022);
+  4. senão → vazio ("not disclosed"). A Aura (emissora estrangeira, quase nunca divide) usa o 3.11 do começo ao fim,
+     e quem só entrega o INDIVIDUAL (a holding Bradespar) também: no individual não há minoritários, o 3.11 é o lucro.
+Rodada de 3 anos: trimestre do ano mais velho (só visto como comparação) não grava lucro VAZIO por cima do que a
+carga de histórico achou na entrega original — a coluna fica de fora da linha.
+
+EMPRESAS — o nome que a página usa (Stock Guide: VALE, AUGO) sai do cadastro único (company_registry.py), não de
+uma lista daqui: em 21/10 o Stock Guide renomeou VALE3 → VALE e a lista antiga (só AURA33→AUGO) perdeu a Vale.
+
 HISTÓRICO DISPONÍVEL (medido em 2026-09-11): o ITR começa em **2011** e o DFP em **2010**;
 como cada ITR carrega o ano anterior, a série sai de **2010Q1**. Semeado: 654 trimestres,
 66 por empresa nas 8 mais antigas (Aura e CSN Mineração só existem na CVM desde 2019).
@@ -75,7 +95,8 @@ import requests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from market_watch import COMPANIES, _log, rest_get, upsert  # noqa: E402
+from market_watch import COMPANIES, SERVICE, SUPA, _log, rest_get, upsert  # noqa: E402
+import company_registry as REG  # noqa: E402
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     "Chrome/124.0.0.0 Safari/537.36"}
@@ -86,10 +107,15 @@ BCB_PTAX = ("https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados?formato=json"
 
 CNPJ_TO_TICKER = {v["cnpj"]: k for k, v in COMPANIES.items()}
 
-# página e ticker do Stock Guide (a Aura é AUGO lá; a CVM a conhece como AURA33 — o mesmo _q_filed_ticker do SQL)
+# página e ticker do Stock Guide (Vale = VALE e Aura = AUGO lá; a CVM as conhece como VALE3 e AURA33 — o mesmo
+# _q_filed_ticker do SQL). Vem do cadastro único: um renomear no Stock Guide não tira mais a empresa do aviso.
 PAGINA = "https://metals-mining-pulp-paper-dashboard.vercel.app/quarterly.html"
-TICKER_PAGINA = {"AURA33": "AUGO"}
 JANELA_AVISO_DIAS = 21
+
+
+def pagina(t: str) -> str:
+    """Ticker do robô (VALE3) → o da página/Stock Guide (VALE). Desconhecido = ele mesmo."""
+    return REG.apelido(REG.co_de(t, "filed"), "sg") or t
 
 # ── contas da CVM, por CÓDIGO ────────────────────────────────────────────────
 # O plano de contas é padronizado: o código é o mesmo em todas as companhias (conferido
@@ -102,9 +128,21 @@ DRE = {
     "fin_result":   "3.06",     # Resultado Financeiro
     "pretax":       "3.07",     # Resultado Antes dos Tributos
 }
-# Lucro atribuído ao CONTROLADOR (3.11.01) é o que vira LPA e o que o mercado cita. A Aura
-# preenche 0 ali (estrutura de emissora estrangeira) → cai no consolidado (3.11).
-LUCRO_CONTROLADOR, LUCRO_CONSOLIDADO = "3.11.01", "3.11"
+# Lucro atribuído ao CONTROLADOR (3.11.01) é o que vira LPA e o que o mercado cita; 3.11.02 = minoritários;
+# 3.11 = consolidado. Regra completa no topo ("LUCRO"). A Aura (emissora estrangeira) quase nunca divide →
+# a série dela é o consolidado do começo ao fim, uma definição só.
+LUCRO_CONTROLADOR, LUCRO_MINORITARIOS, LUCRO_CONSOLIDADO = "3.11.01", "3.11.02", "3.11"
+LUCRO_SO_CONSOLIDADO = {"AURA33"}
+# ANO EM QUE VALE A ENTREGA ORIGINAL (decisão do analista em 03/12/2026: "use o original da Aura").
+# A regra geral é "a reapresentação mais nova vence". Exceção medida: nos ITRs de 2022 a Aura preencheu as colunas
+# de comparação de 2021 de um jeito que não fecha — o 2T21 e o semestre vieram com os totais em branco, e o lucro
+# (3.11) do 3T21 e dos nove meses veio só com as operações continuadas (nove meses: 445.693, contra 114.347 na
+# entrega de 2021; o lucro do ANO, 240.378, é igual nas duas). Misturando as duas safras, o 4T21 saía com prejuízo
+# de 205.315 (na entrega original é lucro de 126.031) e os quatro trimestres não somavam o ano.
+# Para estes (empresa, ano) só entram os documentos DO PRÓPRIO ANO (o ITR e o DFP daquele ano).
+SO_ORIGINAL = {("AURA33", 2021)}
+TOL_LUCRO = 1000.0                          # R$ 1 mi (a CVM publica em milhares): divisão "fecha" com o 3.11
+PL_MINORITARIOS = "2.03.09"                 # participação dos não controladores no patrimônio (balanço)
 CAIXA = ("1.01.01", "1.01.02")              # caixa e equivalentes + aplicações financeiras
 DIVIDA = ("2.01.04", "2.02.01")             # empréstimos e financiamentos, circulante + não circulante
 OCF = "6.01"                                # caixa líquido das atividades operacionais
@@ -342,9 +380,12 @@ def ler_zip(z: zipfile.ZipFile, doc: str) -> dict:
         for k, v in ri.items():
             if k[0] not in com_con:
                 rc.setdefault(k, v)
+        individual.update({k[0] for k in i} - com_con)
         return c, rc   # rótulos vêm na MESMA chave de janela dos valores
 
+    individual: set = set()
     dre, rot_dre = _com_reserva("DRE_con", "DRE_ind", True)
+    so_individual = set(individual)
     dfc, rot_dfc = _com_reserva("DFC_MI_con", "DFC_MI_ind", True)
     bpa, _ = _com_reserva("BPA_con", "BPA_ind", False)
     bpp, _ = _com_reserva("BPP_con", "BPP_ind", False)
@@ -353,7 +394,9 @@ def ler_zip(z: zipfile.ZipFile, doc: str) -> dict:
     # depreciação some de todas as empresas de uma vez.
     return {"dre": dre, "dfc": dfc, "bpa": bpa, "bpp": bpp,
             "rot": {"dre": rot_dre, "dfc": rot_dfc}, "doc": doc,
-            "capital": _capital(z), "receb": _indice(z)}
+            "capital": _capital(z), "receb": _indice(z),
+            # quem entrou pelo INDIVIDUAL (holding sem consolidado): lá não existe divisão do lucro
+            "so_individual": so_individual}
 
 
 def colher_ano(ano: int, doc: str) -> dict | None:
@@ -368,6 +411,7 @@ def colher_ano(ano: int, doc: str) -> dict | None:
         _log(f"  [cvm] {doc} {ano}: zip inválido")
         return None
     f = ler_zip(z, doc)
+    f["ano"] = ano          # quais anos a rodada VIU como entrega original (a regra do lucro precisa saber)
     _log(f"  [cvm] {doc} {ano}: {len(f['dre'])} janelas de resultado, {len(f['bpa'])} de balanço, "
          f"{len(f['capital'])} composições do capital")
     return f
@@ -464,13 +508,51 @@ def _soma(contas: dict[str, float], codigos) -> float | None:
     return sum(vals) if vals else None
 
 
-def _met_dre(contas: dict[str, float]) -> dict[str, float | None]:
+def lucro_controlador(ctrl: float | None, minor: float | None, cons: float | None) -> tuple[float | None, str]:
+    """(lucro dos acionistas, situação) de UMA janela. Situação: 'ok' (a divisão fecha com o 3.11) ·
+    'nao_fecha' (divisão informada que não fecha: vale o 3.11.01 da empresa, e isso é um aviso) · 'identidade'
+    (3.11.01 = 0 com minoritários ≠ 0: 3.11 − 3.11.02) · 'sem_divisao' (os dois zerados/ausentes)."""
+    c, mi = ctrl or 0.0, minor or 0.0
+    if c == 0 and mi == 0:
+        return None, "sem_divisao"
+    if cons is not None and abs(c + mi - cons) <= max(TOL_LUCRO, 0.001 * abs(cons)):
+        return c, "ok"
+    if c != 0:
+        return c, "nao_fecha"
+    if cons is not None:
+        return cons - mi, "identidade"
+    return None, "sem_divisao"
+
+
+def _met_dre(contas: dict[str, float], t: str | None = None, individual: bool = False) -> dict[str, float | None]:
     m = {k: contas.get(cd) for k, cd in DRE.items()}
-    lucro = contas.get(LUCRO_CONTROLADOR)
-    if not lucro:                       # 0 ou ausente (caso da Aura) → consolidado
-        lucro = contas.get(LUCRO_CONSOLIDADO)
-    m["net_income"] = lucro
+    cons = contas.get(LUCRO_CONSOLIDADO)
+    m["net_income_consolidated"] = cons
+    if t in LUCRO_SO_CONSOLIDADO or individual:   # emissora estrangeira / só o individual: uma definição, o 3.11
+        m["net_income"], m["ni_minorities"] = cons, None
+        return m
+    ni, _ = lucro_controlador(contas.get(LUCRO_CONTROLADOR), contas.get(LUCRO_MINORITARIOS), cons)
+    m["net_income"] = ni
+    m["ni_minorities"] = (contas.get(LUCRO_MINORITARIOS) or 0.0) if ni is not None else None
     return m
+
+
+def avisos_do_lucro(fontes: list[dict]) -> list[str]:
+    """Janelas (na entrega que vale) em que a divisão do lucro foi informada mas não fecha com o 3.11 — o
+    número usado é o 3.11.01 da empresa, e isto vai para o log/conferência (C4 do plano)."""
+    vistos, out = set(), []
+    for f in fontes:
+        for (t, ini, fim), contas in f["dre"].items():
+            if (t, ini, fim) in vistos or t in LUCRO_SO_CONSOLIDADO or t in (f.get("so_individual") or set()):
+                continue
+            vistos.add((t, ini, fim))
+            ni, sit = lucro_controlador(contas.get(LUCRO_CONTROLADOR), contas.get(LUCRO_MINORITARIOS),
+                                        contas.get(LUCRO_CONSOLIDADO))
+            if sit == "nao_fecha":
+                out.append(f"{t} {ini}→{fim} ({f['doc']}): 3.11.01 {_milhar(ni)} + 3.11.02 "
+                           f"{_milhar(contas.get(LUCRO_MINORITARIOS) or 0)} ≠ 3.11 "
+                           f"{_milhar(contas.get(LUCRO_CONSOLIDADO) or 0)} — usado o 3.11.01")
+    return out
 
 
 def _met_dfc(contas: dict[str, float], rotulo) -> dict[str, float | None]:
@@ -489,8 +571,29 @@ def _subtrair(a: dict, b: dict) -> dict:
             for k in set(a) | set(b)}
 
 
+def _guardar(dest: dict, k: tuple, valores: dict, lucro_antigo: set | None) -> None:
+    """A 1ª fonte (a mais nova) vence. Exceção só do LUCRO DOS ACIONISTAS: se a mais nova não informa a divisão e
+    uma anterior da MESMA janela informa, vale a anterior (é o número que a própria empresa publicou)."""
+    if k not in dest:
+        dest[k] = valores
+    elif dest[k].get("net_income") is None and valores.get("net_income") is not None and "net_income" in dest[k]:
+        dest[k] = dict(dest[k], net_income=valores["net_income"], ni_minorities=valores.get("ni_minorities"))
+        if lucro_antigo is not None:
+            lucro_antigo.add(k)
+
+
+def dre_em_branco(contas: dict[str, float]) -> bool:
+    """A companhia deixou os TOTAIS da DRE zerados com as parcelas preenchidas. Medido nas 9 brasileiras, 2010→2026:
+    acontece em UM formulário — o ITR do 2T22 da Aura (v2), com lucro bruto, despesas, EBIT e LAIR = 0 nas colunas de
+    2022 E nas de comparação de 2021. Janela assim não é uma versão mais nova do número, é formulário incompleto:
+    não entra, e a entrega anterior do mesmo período continua valendo (antes disto o 2T21 da Aura saía com lucro
+    bruto e EBIT = 0, porque "a mais nova vence")."""
+    rec, custo = contas.get("3.01"), contas.get("3.02")
+    return (not contas.get("3.03")) and rec is not None and custo is not None and abs(rec + custo) > TOL_LUCRO
+
+
 def _acumular(fontes: list[dict], chave: str, met, iso: dict, ytd: dict,
-              doc_de: dict | None = None) -> None:
+              doc_de: dict | None = None, lucro_antigo: set | None = None) -> None:
     """Separa as janelas em ISOLADAS (3 meses) e ACUMULADAS (começam em 1º de janeiro),
     já reduzidas às métricas. A janela de 3 meses que começa em janeiro é as duas coisas."""
     for f in fontes:
@@ -498,15 +601,19 @@ def _acumular(fontes: list[dict], chave: str, met, iso: dict, ytd: dict,
             m, tri = _meses(ini, fim), _tri(fim)
             if not m or not tri:
                 continue
-            valores = met(contas, f["rot"][chave].get((t, ini, fim), {}))
-            # `setdefault`: a lista de fontes vem do ano mais RECENTE para o mais antigo,
-            # e a reapresentação mais nova é a que vale
+            if chave == "dre" and dre_em_branco(contas):
+                continue
+            if (t, int(fim[:4])) in SO_ORIGINAL and (f.get("ano") or 0) > int(fim[:4]):
+                continue                                # ano em que vale a entrega original (ver SO_ORIGINAL)
+            valores = met(contas, f["rot"][chave].get((t, ini, fim), {}), t, f)
+            # a lista de fontes vem do ano mais RECENTE para o mais antigo, e a reapresentação mais nova é a
+            # que vale (o lucro dos acionistas tem a exceção de `_guardar`)
             if m == 3:
-                iso.setdefault((t, tri), valores)
+                _guardar(iso, (t, tri), valores, lucro_antigo)
                 if doc_de is not None:
                     doc_de.setdefault((t, tri), f["doc"])
             if ini[5:10] == "01-01":
-                ytd.setdefault((t, int(tri[:4]), m), valores)
+                _guardar(ytd, (t, int(tri[:4]), m), valores, lucro_antigo)
                 if doc_de is not None:
                     doc_de.setdefault((t, tri), f["doc"])
 
@@ -527,21 +634,45 @@ def _isolar(iso: dict, ytd: dict, t: str, tri: str) -> dict | None:
     return _subtrair(atual, ant) if ant is not None else None
 
 
+def _tri_anterior(tri: str) -> str:
+    y, q = int(tri[:4]), int(tri[-1])
+    return f"{y - 1}Q4" if q == 1 else f"{y}Q{q - 1}"
+
+
+def _sem_minoritarios(balanco: dict, t: str, tri: str, dre: dict) -> bool:
+    """O próprio formulário PROVA que não há minoritários no trimestre: participação dos não controladores (2.03.09)
+    igual a zero no balanço do fim do trimestre E no do fim do anterior, e nenhum minoritário no resultado. Aí o
+    lucro consolidado é o dos acionistas. Sem os dois balanços (2010, ou ano visto só como comparação) não prova."""
+    if dre.get("ni_minorities") not in (None, 0, 0.0):
+        return False
+    for q in (tri, _tri_anterior(tri)):
+        bpp = (balanco.get((t, q)) or {}).get("bpp") or {}
+        if bpp.get(PL_MINORITARIOS) is None or bpp[PL_MINORITARIOS] != 0:
+            return False
+    return True
+
+
 def montar(fontes: list[dict], ancoras: dict[str, float] | None = None,
-           avisos: list[str] | None = None) -> list[dict]:
+           avisos: list[str] | None = None, info: dict | None = None) -> list[dict]:
     """Tudo que foi lido → uma linha por (empresa, trimestre).
 
     ⚠️ A linha só leva as colunas cuja FONTE está nos zips desta rodada. O ano mais antigo da rodada
     chega só como comparação dentro do ITR: a DRE e o fluxo de caixa do ano anterior vêm, mas o balanço
     vem só do fim do ano (nunca de março, junho e setembro) e a composição do capital não vem. Se a linha
     levasse essas colunas vazias, o upsert apagaria o que a carga de histórico gravou — e apagava: medido
-    em set/2026, a rodada diária (3 anos) tinha zerado caixa e dívida do 1T23 ao 3T23 das 11 empresas."""
+    em set/2026, a rodada diária (3 anos) tinha zerado caixa e dívida do 1T23 ao 3T23 das 11 empresas.
+    O mesmo vale para o LUCRO VAZIO do ano visto só como comparação (regra no topo).
+
+    `info` (opcional, conferência): recebe 'lucro_antigo' (janelas cujo lucro veio de uma entrega anterior) e
+    'sem_minoritarios' (trimestres em que o consolidado valeu como lucro dos acionistas, pela prova do balanço)."""
     iso_dre: dict[tuple, dict] = {}
     ytd_dre: dict[tuple, dict] = {}
     iso_dfc: dict[tuple, dict] = {}
     ytd_dfc: dict[tuple, dict] = {}
     balanco: dict[tuple, dict] = {}
     doc_de: dict[tuple, str] = {}
+    lucro_antigo: set = set()
+    anos_vistos = {f.get("ano") for f in fontes if f.get("ano")}
 
     for f in fontes:
         for origem, chave in ((f["bpa"], "bpa"), (f["bpp"], "bpp")):
@@ -549,10 +680,16 @@ def montar(fontes: list[dict], ancoras: dict[str, float] | None = None,
                 tri = _tri(fim)
                 if tri:
                     balanco.setdefault((t, tri), {}).setdefault(chave, contas)
-    _acumular(fontes, "dre", lambda c, rot: _met_dre(c), iso_dre, ytd_dre, doc_de)
-    _acumular(fontes, "dfc", lambda c, rot: _met_dfc(c, lambda cd: rot.get(cd, "")),
+    so_ind = set().union(*(f.get("so_individual") or set() for f in fontes))
+    # "só individual" vale POR FORMULÁRIO: a Bradespar teve consolidado (com divisão) em alguns anos
+    _acumular(fontes, "dre", lambda c, rot, t, f: _met_dre(c, t, t in (f.get("so_individual") or ())),
+              iso_dre, ytd_dre, doc_de, lucro_antigo)
+    _acumular(fontes, "dfc", lambda c, rot, t, f: _met_dfc(c, lambda cd: rot.get(cd, "")),
               iso_dfc, ytd_dfc)
     com_acoes = acoes(fontes, ancoras, avisos)
+    sem_minor: set = set()
+    if info is not None:
+        info["lucro_antigo"], info["sem_minoritarios"] = lucro_antigo, sem_minor
 
     chaves = sorted({k for k in iso_dre} | {(t, f"{ano}Q{m // 3}") for (t, ano, m) in ytd_dre})
     linhas = []
@@ -564,16 +701,24 @@ def montar(fontes: list[dict], ancoras: dict[str, float] | None = None,
         ebit = dre.get("ebit")
         fim = dt.date(int(tri[:4]), q * 3, [31, 30, 30, 31][q - 1])
 
+        ni = dre.get("net_income")
+        if ni is None and t not in LUCRO_SO_CONSOLIDADO and t not in so_ind and _sem_minoritarios(balanco, t, tri, dre):
+            ni = dre.get("net_income_consolidated")
+            if ni is not None:
+                sem_minor.add((t, tri))
         linha = {
             "company": t, "quarter": tri, "period_end": fim.isoformat(),
             "net_revenue": dre.get("net_revenue"),
             "cogs": dre.get("cogs"),
             "gross_profit": dre.get("gross_profit"),
             "ebit": ebit,
-            "net_income": dre.get("net_income"),
+            "net_income": ni,
+            "net_income_consolidated": dre.get("net_income_consolidated"),
             "currency": "BRL", "scale": "MIL",
             "source": doc_de.get((t, tri), "ITR"),
         }
+        if ni is None and anos_vistos and int(tri[:4]) not in anos_vistos:
+            del linha["net_income"]          # ano visto só como comparação: vazio aqui não apaga o que a carga achou
         dfc = _isolar(iso_dfc, ytd_dfc, t, tri)
         if dfc is not None:                  # sem as janelas do fluxo de caixa nesta rodada: colunas fora
             da = dfc.get("d_a")
@@ -658,7 +803,7 @@ def trimestres_a_avisar(linhas: list[dict], recebidos: dict, modelos: dict, hoje
         receb = recebidos.get((l["company"], l["quarter"]))
         if receb is None or not 0 <= (hoje - receb).days <= janela:
             continue
-        corte = modelos.get(TICKER_PAGINA.get(l["company"], l["company"]))
+        corte = modelos.get(pagina(l["company"]))
         if not corte or corte >= l["quarter"]:
             continue
         if l["company"] not in melhor or l["quarter"] > melhor[l["company"]]["quarter"]:
@@ -668,7 +813,7 @@ def trimestres_a_avisar(linhas: list[dict], recebidos: dict, modelos: dict, hoje
 
 def texto_do_aviso(l: dict, nome: str, recebido: dt.date, corte: str, orgao: str) -> tuple[str, str]:
     """(assunto, corpo) do e-mail — em português, é para o analista."""
-    pag = TICKER_PAGINA.get(l["company"], l["company"])
+    pag = pagina(l["company"])
     tri = tri_pt(l["quarter"])
     moeda = {"BRL": "R$", "USD": "US$"}.get(l.get("currency") or "", l.get("currency") or "")
     assunto = f"📊 {nome} entregou o {tri} — hora de subir o modelo"
@@ -698,7 +843,7 @@ def notificar(linhas: list[dict], recebidos: dict, nomes: dict, orgao: str, dry:
             return 0
         enviados = 0
         for l in trimestres_a_avisar(linhas, recebidos, modelos, hoje_sp()):
-            pag = TICKER_PAGINA.get(l["company"], l["company"])
+            pag = pagina(l["company"])
             assunto, corpo = texto_do_aviso(l, nomes.get(l["company"], pag), recebidos[(l["company"], l["quarter"])],
                                             modelos[pag], orgao)
             if dry or sem_email:
@@ -747,6 +892,13 @@ def ha_novidade(anos: list[int]) -> bool:
     return False
 
 
+def coluna_existe(tabela: str, coluna: str) -> bool:
+    """A coluna existe no banco? Sem credencial (teste, dry-run local) responde que sim — quem decide é o upsert."""
+    if not SUPA or not SERVICE:
+        return True
+    return rest_get(tabela, f"select={coluna}&limit=1") is not None
+
+
 def run(anos: list[int], dry: bool, sem_email: bool = False) -> int:
     fontes = []
     for ano in sorted(anos, reverse=True):          # mais recente primeiro (vence em empate)
@@ -764,15 +916,25 @@ def run(anos: list[int], dry: bool, sem_email: bool = False) -> int:
     linhas = montar(fontes, ancoras_de_acoes(), descartes)
     for d in descartes:
         _log(f"  [ações] {d}")
+    for a in avisos_do_lucro(fontes):
+        _log(f"  [lucro] {a}")
     if not linhas:
         _log("  [cvm] nenhum trimestre montado")
         return 0
+    if REG.usar_banco(rest_get):
+        _log("  [cadastro] apelidos lidos do banco (company_aliases)")
+    if not coluna_existe("quarterly_kpis", "net_income_consolidated"):
+        # o SQL da etapa 0 ainda não rodou: grava como antes, sem a coluna nova (nunca derruba a rodada)
+        _log("  [cvm] coluna net_income_consolidated ainda não existe — gravando sem ela")
+        for l in linhas:
+            l.pop("net_income_consolidated", None)
     emp = len({l["company"] for l in linhas})
     tris = sorted({l["quarter"] for l in linhas})
     com_ebitda = sum(1 for l in linhas if l.get("ebitda") is not None)
     com_acoes = sum(1 for l in linhas if "shares_total" in l)
+    sem_lucro = sum(1 for l in linhas if "net_income" in l and l["net_income"] is None)
     _log(f"  {len(linhas)} trimestres de {emp} empresas ({tris[0]} → {tris[-1]}); "
-         f"{com_ebitda} com EBITDA; {com_acoes} com ações")
+         f"{com_ebitda} com EBITDA; {com_acoes} com ações; {sem_lucro} com lucro 'not disclosed'")
     # uma leva por conjunto de colunas: linha sem a fonte de uma coluna NÃO leva a coluna (ver montar), e o
     # PostgREST exige as mesmas chaves no lote inteiro — juntar tudo num lote só as preencheria com vazio
     levas: dict[tuple, list[dict]] = {}

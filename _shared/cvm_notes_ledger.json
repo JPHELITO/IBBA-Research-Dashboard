@@ -1,0 +1,1187 @@
+{
+ "docs": [
+  {
+   "ano": 2026,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 251766.0,
+     "d_a_cost": 247929.0,
+     "d_a_g_and_a": 3837.0,
+     "fim": "2025-09-30",
+     "ini": "2025-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 82823.0,
+     "d_a_cost": 82049.0,
+     "d_a_g_and_a": 774.0,
+     "fim": "2025-09-30",
+     "ini": "2025-07-01"
+    },
+    {
+     "completo": true,
+     "d_a": 477606.0,
+     "d_a_cost": 470841.0,
+     "d_a_g_and_a": 6765.0,
+     "fim": "2026-09-30",
+     "ini": "2026-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 169359.0,
+     "d_a_cost": 166857.0,
+     "d_a_g_and_a": 2502.0,
+     "fim": "2026-09-30",
+     "ini": "2026-07-01"
+    }
+   ],
+   "nsd": "162081",
+   "refer": "2026-09-30",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "Q3 2026 - Aura Minerals - Notas Explicativas.pdf"
+    },
+    "g_and_a": {
+     "linhas": 10,
+     "linhas_da": 1,
+     "pdf": "Q3 2026 - Aura Minerals - Notas Explicativas.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2026,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 168943.0,
+     "d_a_cost": 165880.0,
+     "d_a_g_and_a": 3063.0,
+     "fim": "2025-06-30",
+     "ini": "2025-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 86594.0,
+     "d_a_cost": 84696.0,
+     "d_a_g_and_a": 1898.0,
+     "fim": "2025-06-30",
+     "ini": "2025-04-01"
+    },
+    {
+     "completo": true,
+     "d_a": 308248.0,
+     "d_a_cost": 303984.0,
+     "d_a_g_and_a": 4264.0,
+     "fim": "2026-06-30",
+     "ini": "2026-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 133956.0,
+     "d_a_cost": 130618.0,
+     "d_a_g_and_a": 3338.0,
+     "fim": "2026-06-30",
+     "ini": "2026-04-01"
+    }
+   ],
+   "nsd": "160208",
+   "refer": "2026-06-30",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "ENET-032 Aura Minerals - Notas Explicativas-20260805-3.pdf"
+    },
+    "g_and_a": {
+     "linhas": 10,
+     "linhas_da": 1,
+     "pdf": "ENET-032 Aura Minerals - Notas Explicativas-20260805-3.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2026,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 82348.0,
+     "d_a_cost": 81183.0,
+     "d_a_g_and_a": 1165.0,
+     "fim": "2025-03-31",
+     "ini": "2025-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 174292.0,
+     "d_a_cost": 173366.0,
+     "d_a_g_and_a": 926.0,
+     "fim": "2026-03-31",
+     "ini": "2026-01-01"
+    }
+   ],
+   "nsd": "156773",
+   "refer": "2026-03-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "ENET-032 - Notas Explicativas-4_A4.pdf"
+    },
+    "g_and_a": {
+     "linhas": 10,
+     "linhas_da": 1,
+     "pdf": "ENET-032 - Notas Explicativas-4_A4.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2025,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 257772.0,
+     "d_a_cost": 249348.0,
+     "d_a_g_and_a": 8424.0,
+     "fim": "2024-09-30",
+     "ini": "2024-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 94871.0,
+     "d_a_cost": 92531.0,
+     "d_a_g_and_a": 2340.0,
+     "fim": "2024-09-30",
+     "ini": "2024-07-01"
+    },
+    {
+     "completo": true,
+     "d_a": 251766.0,
+     "d_a_cost": 247929.0,
+     "d_a_g_and_a": 3837.0,
+     "fim": "2025-09-30",
+     "ini": "2025-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 82823.0,
+     "d_a_cost": 82049.0,
+     "d_a_g_and_a": 774.0,
+     "fim": "2025-09-30",
+     "ini": "2025-07-01"
+    }
+   ],
+   "nsd": "152657",
+   "refer": "2025-09-30",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "02_E032_Notas Explicativas_A4.pdf"
+    },
+    "g_and_a": {
+     "linhas": 10,
+     "linhas_da": 1,
+     "pdf": "02_E032_Notas Explicativas_A4.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2025,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 162922.0,
+     "d_a_cost": 156838.0,
+     "d_a_g_and_a": 6084.0,
+     "fim": "2024-06-30",
+     "ini": "2024-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 79998.0,
+     "d_a_cost": 77058.0,
+     "d_a_g_and_a": 2940.0,
+     "fim": "2024-06-30",
+     "ini": "2024-04-01"
+    },
+    {
+     "completo": true,
+     "d_a": 168943.0,
+     "d_a_cost": 165880.0,
+     "d_a_g_and_a": 3063.0,
+     "fim": "2025-06-30",
+     "ini": "2025-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 86594.0,
+     "d_a_cost": 84696.0,
+     "d_a_g_and_a": 1898.0,
+     "fim": "2025-06-30",
+     "ini": "2025-04-01"
+    }
+   ],
+   "nsd": "150617",
+   "refer": "2025-06-30",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "02_Q2 2025 - Aura Minerals_Notas Explicativas_A4.pdf"
+    },
+    "g_and_a": {
+     "linhas": 10,
+     "linhas_da": 1,
+     "pdf": "02_Q2 2025 - Aura Minerals_Notas Explicativas_A4.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2025,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 82924.0,
+     "d_a_cost": 79780.0,
+     "d_a_g_and_a": 3144.0,
+     "fim": "2024-03-31",
+     "ini": "2024-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 82348.0,
+     "d_a_cost": 81183.0,
+     "d_a_g_and_a": 1165.0,
+     "fim": "2025-03-31",
+     "ini": "2025-01-01"
+    }
+   ],
+   "nsd": "146802",
+   "refer": "2025-03-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "02_ENET-032 - Aura Minerals - Notas Explicativas_20250505.pdf"
+    },
+    "g_and_a": {
+     "linhas": 10,
+     "linhas_da": 1,
+     "pdf": "02_ENET-032 - Aura Minerals - Notas Explicativas_20250505.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2025,
+   "doc": "DFP",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 336769.0,
+     "d_a_cost": 332641.0,
+     "d_a_g_and_a": 4128.0,
+     "fim": "2024-12-31",
+     "ini": "2024-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 394239.0,
+     "d_a_cost": 392814.0,
+     "d_a_g_and_a": 1425.0,
+     "fim": "2025-12-31",
+     "ini": "2025-01-01"
+    }
+   ],
+   "nsd": "154955",
+   "refer": "2025-12-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "E032_Notas Explicativas-4_A4.pdf"
+    },
+    "g_and_a": {
+     "linhas": 10,
+     "linhas_da": 1,
+     "pdf": "E032_Notas Explicativas-4_A4.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2024,
+   "doc": "ITR",
+   "faltam": [
+    "3.04.02"
+   ],
+   "janelas": [
+    {
+     "completo": false,
+     "d_a": 185163.0,
+     "d_a_cost": 185163.0,
+     "fim": "2023-09-30",
+     "ini": "2023-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 64984.0,
+     "d_a_cost": 64984.0,
+     "fim": "2023-09-30",
+     "ini": "2023-07-01"
+    },
+    {
+     "completo": false,
+     "d_a": 249348.0,
+     "d_a_cost": 249348.0,
+     "fim": "2024-09-30",
+     "ini": "2024-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 92531.0,
+     "d_a_cost": 92531.0,
+     "fim": "2024-09-30",
+     "ini": "2024-07-01"
+    }
+   ],
+   "nsd": "142528",
+   "refer": "2024-09-30",
+   "status": "parcial",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "02_ENET-032 Aura Minerals-ITR_3T-Notas Explicativas_95.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2024,
+   "doc": "ITR",
+   "faltam": [
+    "3.04.02"
+   ],
+   "janelas": [
+    {
+     "completo": false,
+     "d_a": 120179.0,
+     "d_a_cost": 120179.0,
+     "fim": "2023-06-30",
+     "ini": "2023-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 56088.0,
+     "d_a_cost": 56088.0,
+     "fim": "2023-06-30",
+     "ini": "2023-04-01"
+    },
+    {
+     "completo": false,
+     "d_a": 156818.0,
+     "d_a_cost": 156818.0,
+     "fim": "2024-06-30",
+     "ini": "2024-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 77057.0,
+     "d_a_cost": 77057.0,
+     "fim": "2024-06-30",
+     "ini": "2024-04-01"
+    }
+   ],
+   "nsd": "140400",
+   "refer": "2024-06-30",
+   "status": "parcial",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "Notas Explicativas_20240802.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2024,
+   "doc": "ITR",
+   "faltam": [
+    "3.04.02"
+   ],
+   "janelas": [
+    {
+     "completo": false,
+     "d_a": 64128.0,
+     "d_a_cost": 64128.0,
+     "fim": "2023-03-31",
+     "ini": "2023-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 79780.0,
+     "d_a_cost": 79780.0,
+     "fim": "2024-03-31",
+     "ini": "2024-01-01"
+    }
+   ],
+   "nsd": "136523",
+   "refer": "2024-03-31",
+   "status": "parcial",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "02_ENET-032 - Aura Minerals - Notas Explicativas - 20240506_95.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2024,
+   "doc": "DFP",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 235332.0,
+     "d_a_cost": 233925.0,
+     "d_a_g_and_a": 1407.0,
+     "fim": "2023-12-31",
+     "ini": "2023-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 336769.0,
+     "d_a_cost": 332641.0,
+     "d_a_g_and_a": 4128.0,
+     "fim": "2024-12-31",
+     "ini": "2024-01-01"
+    }
+   ],
+   "nsd": "145079",
+   "refer": "2024-12-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "ENET-032 Aura Minerals - Notas Explicativas-2.pdf"
+    },
+    "g_and_a": {
+     "linhas": 10,
+     "linhas_da": 1,
+     "pdf": "ENET-032 Aura Minerals - Notas Explicativas-2.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2023,
+   "doc": "ITR",
+   "faltam": [
+    "3.04.02"
+   ],
+   "janelas": [
+    {
+     "completo": false,
+     "d_a": 138274.0,
+     "d_a_cost": 138274.0,
+     "fim": "2022-09-30",
+     "ini": "2022-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 47536.0,
+     "d_a_cost": 47536.0,
+     "fim": "2022-09-30",
+     "ini": "2022-07-01"
+    },
+    {
+     "completo": false,
+     "d_a": 185162.0,
+     "d_a_cost": 185162.0,
+     "fim": "2023-09-30",
+     "ini": "2023-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 64984.0,
+     "d_a_cost": 64984.0,
+     "fim": "2023-09-30",
+     "ini": "2023-07-01"
+    }
+   ],
+   "nsd": "131825",
+   "refer": "2023-09-30",
+   "status": "parcial",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "Aura Minerals Q3 2023 FS PORT Final_Notas Explicativas-2_90.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2023,
+   "doc": "ITR",
+   "faltam": [
+    "3.04.02"
+   ],
+   "janelas": [
+    {
+     "completo": false,
+     "d_a": 90738.0,
+     "d_a_cost": 90738.0,
+     "fim": "2022-06-30",
+     "ini": "2022-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 43569.0,
+     "d_a_cost": 43569.0,
+     "fim": "2022-06-30",
+     "ini": "2022-04-01"
+    },
+    {
+     "completo": false,
+     "d_a": 120179.0,
+     "d_a_cost": 120179.0,
+     "fim": "2023-06-30",
+     "ini": "2023-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 56088.0,
+     "d_a_cost": 56088.0,
+     "fim": "2023-06-30",
+     "ini": "2023-04-01"
+    }
+   ],
+   "nsd": "129793",
+   "refer": "2023-06-30",
+   "status": "parcial",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "02_ENET_Prot-006 Aura Mineral-NOTAS EXPLICATIVAS_20230807_3.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2023,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 47447.0,
+     "d_a_cost": 47169.0,
+     "d_a_g_and_a": 278.0,
+     "fim": "2022-03-31",
+     "ini": "2022-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 66254.0,
+     "d_a_cost": 64128.0,
+     "d_a_g_and_a": 2126.0,
+     "fim": "2023-03-31",
+     "ini": "2023-01-01"
+    }
+   ],
+   "nsd": "125773",
+   "refer": "2023-03-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "NOTAS EXPLICATIVAS.pdf"
+    },
+    "g_and_a": {
+     "linhas": 11,
+     "linhas_da": 2,
+     "pdf": "NOTAS EXPLICATIVAS.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2023,
+   "doc": "DFP",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 236077.0,
+     "d_a_cost": 235151.0,
+     "d_a_g_and_a": 926.0,
+     "fim": "2022-12-31",
+     "ini": "2022-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 235332.0,
+     "d_a_cost": 233925.0,
+     "d_a_g_and_a": 1407.0,
+     "fim": "2023-12-31",
+     "ini": "2023-01-01"
+    }
+   ],
+   "nsd": "134326",
+   "refer": "2023-12-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "NOTA EXPLICATIVA_Q4 2023 - Aura Minerals 2023.pdf"
+    },
+    "g_and_a": {
+     "linhas": 10,
+     "linhas_da": 2,
+     "pdf": "NOTA EXPLICATIVA_Q4 2023 - Aura Minerals 2023.pdf"
+    }
+   },
+   "version": 2
+  },
+  {
+   "ano": 2022,
+   "doc": "ITR",
+   "faltam": [
+    "3.04.02"
+   ],
+   "janelas": [
+    {
+     "completo": false,
+     "d_a": 134767.0,
+     "d_a_cost": 134767.0,
+     "fim": "2021-09-30",
+     "ini": "2021-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 44415.0,
+     "d_a_cost": 44415.0,
+     "fim": "2021-09-30",
+     "ini": "2021-07-01"
+    },
+    {
+     "completo": false,
+     "d_a": 138274.0,
+     "d_a_cost": 138274.0,
+     "fim": "2022-09-30",
+     "ini": "2022-01-01"
+    },
+    {
+     "completo": false,
+     "d_a": 47536.0,
+     "d_a_cost": 47536.0,
+     "fim": "2022-09-30",
+     "ini": "2022-07-01"
+    }
+   ],
+   "nsd": "121492",
+   "refer": "2022-09-30",
+   "status": "parcial",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "02_Aura Minerals Q3 2022 FS PORT_Notas Explicativas.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2022,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 90843.0,
+     "d_a_cost": 90352.0,
+     "d_a_g_and_a": 491.0,
+     "fim": "2021-06-30",
+     "ini": "2021-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 44731.0,
+     "d_a_cost": 44525.0,
+     "d_a_g_and_a": 206.0,
+     "fim": "2021-06-30",
+     "ini": "2021-04-01"
+    },
+    {
+     "completo": true,
+     "d_a": 91297.0,
+     "d_a_cost": 90738.0,
+     "d_a_g_and_a": 559.0,
+     "fim": "2022-06-30",
+     "ini": "2022-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 43850.0,
+     "d_a_cost": 43569.0,
+     "d_a_g_and_a": 281.0,
+     "fim": "2022-06-30",
+     "ini": "2022-04-01"
+    }
+   ],
+   "nsd": "119395",
+   "refer": "2022-06-30",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "Notas explicativas - Aura Minerals Q2 2022 FS PT.pdf"
+    },
+    "g_and_a": {
+     "linhas": 12,
+     "linhas_da": 2,
+     "pdf": "Notas explicativas - Aura Minerals Q2 2022 FS PT.pdf"
+    }
+   },
+   "version": 2
+  },
+  {
+   "ano": 2022,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 52833.0,
+     "d_a_cost": 52789.0,
+     "d_a_g_and_a": 44.0,
+     "fim": "2021-03-31",
+     "ini": "2021-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 47253.0,
+     "d_a_cost": 47169.0,
+     "d_a_g_and_a": 84.0,
+     "fim": "2022-03-31",
+     "ini": "2022-01-01"
+    }
+   ],
+   "nsd": "114591",
+   "refer": "2022-03-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "Notas Explicativas.pdf"
+    },
+    "g_and_a": {
+     "linhas": 13,
+     "linhas_da": 1,
+     "pdf": "Notas Explicativas.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2022,
+   "doc": "DFP",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 183760.0,
+     "d_a_cost": 183010.0,
+     "d_a_g_and_a": 750.0,
+     "fim": "2021-12-31",
+     "ini": "2021-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 236077.0,
+     "d_a_cost": 235151.0,
+     "d_a_g_and_a": 926.0,
+     "fim": "2022-12-31",
+     "ini": "2022-01-01"
+    }
+   ],
+   "nsd": "123742",
+   "refer": "2022-12-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "02_DFP_Aura Minerals Q4 2022 FS PORT_Notas Explicativas.pdf"
+    },
+    "g_and_a": {
+     "linhas": 11,
+     "linhas_da": 2,
+     "pdf": "02_DFP_Aura Minerals Q4 2022 FS PORT_Notas Explicativas.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2021,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 74702.0,
+     "d_a_cost": 74240.0,
+     "d_a_g_and_a": 462.0,
+     "fim": "2020-09-30",
+     "ini": "2020-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 26376.0,
+     "d_a_cost": 26231.0,
+     "d_a_g_and_a": 145.0,
+     "fim": "2020-09-30",
+     "ini": "2020-07-01"
+    },
+    {
+     "completo": true,
+     "d_a": 152902.0,
+     "d_a_cost": 152519.0,
+     "d_a_g_and_a": 383.0,
+     "fim": "2021-09-30",
+     "ini": "2021-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 49390.0,
+     "d_a_cost": 49390.0,
+     "d_a_g_and_a": 0.0,
+     "fim": "2021-09-30",
+     "ini": "2021-07-01"
+    }
+   ],
+   "nsd": "109619",
+   "refer": "2021-09-30",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "Aura Minerals Inc. - Relatório de revisão especial e DFs - Set-2021.pdf"
+    },
+    "g_and_a": {
+     "linhas": 14,
+     "linhas_da": 2,
+     "pdf": "Aura Minerals Inc. - Relatório de revisão especial e DFs - Set-2021.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2021,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 48326.0,
+     "d_a_cost": 48009.0,
+     "d_a_g_and_a": 317.0,
+     "fim": "2020-06-30",
+     "ini": "2020-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 103512.0,
+     "d_a_cost": 103129.0,
+     "d_a_g_and_a": 383.0,
+     "fim": "2021-06-30",
+     "ini": "2021-01-01"
+    }
+   ],
+   "nsd": "107774",
+   "refer": "2021-06-30",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "00121701930000000000000000.pdf.pdf"
+    },
+    "g_and_a": {
+     "linhas": 14,
+     "linhas_da": 2,
+     "pdf": "00121701930000000000000000.pdf.pdf"
+    }
+   },
+   "version": 2
+  },
+  {
+   "ano": 2021,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 19864.0,
+     "d_a_cost": 19739.0,
+     "d_a_g_and_a": 125.0,
+     "fim": "2020-03-31",
+     "ini": "2020-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 52964.0,
+     "d_a_cost": 52789.0,
+     "d_a_g_and_a": 175.0,
+     "fim": "2021-03-31",
+     "ini": "2021-01-01"
+    }
+   ],
+   "nsd": "103708",
+   "refer": "2021-03-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 2,
+     "linhas_da": 1,
+     "pdf": "00121701930000000000000000.pdf.pdf"
+    },
+    "g_and_a": {
+     "linhas": 13,
+     "linhas_da": 2,
+     "pdf": "00121701930000000000000000.pdf.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2021,
+   "doc": "DFP",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 120421.0,
+     "d_a_cost": 119706.0,
+     "d_a_g_and_a": 715.0,
+     "fim": "2020-12-31",
+     "ini": "2020-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 204347.0,
+     "d_a_cost": 203597.0,
+     "d_a_g_and_a": 750.0,
+     "fim": "2021-12-31",
+     "ini": "2021-01-01"
+    }
+   ],
+   "nsd": "112075",
+   "refer": "2021-12-31",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "00122904120000000000000000.pdf.pdf"
+    },
+    "g_and_a": {
+     "linhas": 14,
+     "linhas_da": 2,
+     "pdf": "00122904120000000000000000.pdf.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2020,
+   "doc": "ITR",
+   "faltam": [],
+   "janelas": [
+    {
+     "completo": true,
+     "d_a": 62313.0,
+     "d_a_cost": 61942.0,
+     "d_a_g_and_a": 371.0,
+     "fim": "2019-09-30",
+     "ini": "2019-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 22057.0,
+     "d_a_cost": 21938.0,
+     "d_a_g_and_a": 119.0,
+     "fim": "2019-09-30",
+     "ini": "2019-07-01"
+    },
+    {
+     "completo": true,
+     "d_a": 74702.0,
+     "d_a_cost": 74240.0,
+     "d_a_g_and_a": 462.0,
+     "fim": "2020-09-30",
+     "ini": "2020-01-01"
+    },
+    {
+     "completo": true,
+     "d_a": 26376.0,
+     "d_a_cost": 26231.0,
+     "d_a_g_and_a": 145.0,
+     "fim": "2020-09-30",
+     "ini": "2020-07-01"
+    }
+   ],
+   "nsd": "98656",
+   "refer": "2020-09-30",
+   "status": "ok",
+   "t": "AURA33",
+   "tabelas": {
+    "cost": {
+     "linhas": 4,
+     "linhas_da": 1,
+     "pdf": "00159701930000000000000000.pdf.pdf"
+    },
+    "g_and_a": {
+     "linhas": 12,
+     "linhas_da": 2,
+     "pdf": "00159701930000000000000000.pdf.pdf"
+    }
+   },
+   "version": 1
+  },
+  {
+   "ano": 2020,
+   "doc": "ITR",
+   "faltam": [
+    "3.02",
+    "3.04.02"
+   ],
+   "janelas": [],
+   "nsd": "95725",
+   "refer": "2020-06-30",
+   "status": "sem_notas",
+   "t": "AURA33",
+   "version": 2
+  },
+  {
+   "ano": 2020,
+   "doc": "ITR",
+   "faltam": [
+    "3.02",
+    "3.04.02"
+   ],
+   "janelas": [],
+   "nsd": "93544",
+   "refer": "2020-03-31",
+   "status": "sem_notas",
+   "t": "AURA33",
+   "version": 1
+  },
+  {
+   "ano": 2020,
+   "doc": "DFP",
+   "faltam": [
+    "3.02",
+    "3.04.02"
+   ],
+   "janelas": [],
+   "nsd": "100573",
+   "refer": "2020-12-31",
+   "status": "sem_notas",
+   "t": "AURA33",
+   "version": 1
+  },
+  {
+   "ano": 2019,
+   "doc": "DFP",
+   "faltam": [
+    "3.02",
+    "3.04.02"
+   ],
+   "janelas": [],
+   "nsd": "91351",
+   "refer": "2019-12-31",
+   "status": "sem_notas",
+   "t": "AURA33",
+   "version": 1
+  },
+  {
+   "ano": 2019,
+   "doc": "DFP",
+   "faltam": [
+    "3.02",
+    "3.04.02"
+   ],
+   "janelas": [],
+   "nsd": "91240",
+   "refer": "2019-01-01",
+   "status": "sem_notas",
+   "t": "AURA33",
+   "version": 1
+  }
+ ],
+ "version": 1
+}

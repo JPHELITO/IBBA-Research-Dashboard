@@ -345,9 +345,25 @@ def test_aviso_so_para_trimestre_recem_entregue():
     recebidos = {("VALE3", "2026Q3"): dt.date(2026, 10, 30), ("VALE3", "2026Q2"): dt.date(2026, 7, 30),
                  ("AURA33", "2026Q3"): dt.date(2026, 10, 20), ("BRAP4", "2026Q3"): dt.date(2026, 10, 29),
                  ("KLBN11", "2026Q3"): dt.date(2026, 10, 28), ("GGBR4", "2023Q3"): dt.date(2023, 10, 31)}
-    modelos = {"VALE3": "2026Q2", "AUGO": "2026Q2", "KLBN11": "2026Q3", "GGBR4": "2026Q2", "SUZB3": "2026Q2"}
+    # os modelos estão com o ticker do Stock Guide: VALE (desde o renomear de 21/10) e AUGO
+    modelos = {"VALE": "2026Q2", "AUGO": "2026Q2", "KLBN11": "2026Q3", "GGBR4": "2026Q2", "SUZB3": "2026Q2"}
     out = q.trimestres_a_avisar(linhas, recebidos, modelos, hoje)
     assert [(l["company"], l["quarter"]) for l in out] == [("AURA33", "2026Q3"), ("VALE3", "2026Q3")]
+
+
+def test_vale3_do_robo_e_vale_na_pagina():
+    """Regressão do sumiço da Vale (21/10/2026): o Stock Guide passou a chamar a Vale de VALE e a lista antiga do
+    robô (só AURA33→AUGO) mandava o aviso para #co/VALE3 e procurava o modelo em 'VALE3', que não existe mais.
+    O nome vem do cadastro único; holding sem Stock Guide e ticker desconhecido ficam como estão."""
+    assert q.pagina("VALE3") == "VALE" and q.pagina("AURA33") == "AUGO" and q.pagina("KLBN11") == "KLBN11"
+    assert q.pagina("BRAP4") == "BRAP4" and q.pagina("XPTO3") == "XPTO3"
+    modelos = {"VALE": "2026Q2"}
+    linhas = [{"company": "VALE3", "quarter": "2026Q3", "source": "ITR"}]
+    out = q.trimestres_a_avisar(linhas, {("VALE3", "2026Q3"): dt.date(2026, 10, 30)}, modelos, dt.date(2026, 10, 31))
+    assert [(l["company"], l["quarter"]) for l in out] == [("VALE3", "2026Q3")]
+    _, corpo = q.texto_do_aviso(dict(out[0], currency="BRL", net_revenue=1.0), "Vale", dt.date(2026, 10, 30),
+                                "2026Q2", "à CVM")
+    assert "Vale (VALE) entregou" in corpo and "quarterly.html#co/VALE\n" in corpo + "\n"
 
 
 def test_texto_do_aviso():
@@ -359,3 +375,131 @@ def test_texto_do_aviso():
     assert "Receita líquida: R$ 3.012 mi" in corpo and "Lucro líquido: R$ -13 mi" in corpo
     assert "EBITDA contábil" not in corpo            # sem D&A no formulário: a linha some, não vira zero
     assert "vai até o 2T26" in corpo and "quarterly.html#co/AUGO" in corpo
+
+
+# ───────────────────────── lucro dos acionistas (Company Hub, etapa 0) ──────────────────────
+# Números FICTÍCIOS (o repositório é público). Os casos são os que a CVM mostrou de verdade em 24/11/2026:
+# Klabin 2T26/3T26 com a divisão zerada; Usiminas 1T23 sem divisão só na comparação do ano seguinte; CSN Mineração
+# (até 2024) e Irani (desde 2022) sem divisão mas sem minoritários; Gerdau 1S20 com o 3.11 digitado errado.
+
+def _fonte(doc, ano, dre, bpp=None):
+    return {"dre": dre, "dfc": {}, "bpa": {}, "bpp": bpp or {}, "rot": {"dre": {}, "dfc": {}},
+            "doc": doc, "capital": {}, "receb": {}, "ano": ano}
+
+
+MI = 1000.0          # a CVM publica em milhares: os casos abaixo estão em R$ milhões × MI (tolerância = R$ 1 mi)
+
+
+def _dre(rev, cons, ctrl, minor):
+    return {"3.01": rev * MI, "3.05": rev * MI / 10, "3.11": cons * MI, "3.11.01": ctrl * MI, "3.11.02": minor * MI}
+
+
+def _linha(fontes, t, tri, info=None):
+    return {(l["company"], l["quarter"]): l for l in q.montar(fontes, {}, [], info)}[(t, tri)]
+
+
+def test_lucro_com_divisao_e_o_do_controlador_e_o_consolidado_vai_para_a_sua_coluna():
+    f = _fonte("ITR", 2026, {("AAAA3", "2026-01-01", "2026-03-31"): _dre(1000.0, 110.0, 100.0, 10.0)})
+    l = _linha([f], "AAAA3", "2026Q1")
+    assert l["net_income"] == 100 * MI and l["net_income_consolidated"] == 110 * MI
+
+
+def test_divisao_zerada_nao_troca_de_definicao_calada():
+    """O defeito da Klabin: antes o robô punha o CONSOLIDADO no lugar do controlador. Agora fica vazio."""
+    f = _fonte("ITR", 2026, {("AAAA3", "2026-04-01", "2026-06-30"): _dre(1000.0, 110.0, 0.0, 0.0)},
+               bpp={("AAAA3", "", "2026-06-30"): {"2.03.09": 500 * MI}, ("AAAA3", "", "2026-03-31"): {"2.03.09": 480 * MI}})
+    l = _linha([f], "AAAA3", "2026Q2")
+    assert l["net_income"] is None and l["net_income_consolidated"] == 110 * MI
+
+
+def test_sem_divisao_na_comparacao_vale_a_entrega_original_que_tem():
+    """Usiminas 1T23: a comparação dentro do ITR do ano seguinte veio sem a divisão; o ITR original tinha."""
+    k = ("AAAA3", "2023-01-01", "2023-03-31")
+    nova = _fonte("ITR", 2024, {k: _dre(1000.0, 110.0, 0.0, 0.0)})         # a comparação veio sem a divisão
+    original = _fonte("ITR", 2023, {k: _dre(1000.0, 110.0, 100.0, 10.0)})
+    info = {}
+    l = _linha([nova, original], "AAAA3", "2023Q1", info)
+    assert l["net_income"] == 100 * MI and l["net_income_consolidated"] == 110 * MI
+    assert ("AAAA3", "2023Q1") in info["lucro_antigo"]
+
+
+def test_sem_divisao_e_sem_minoritarios_o_balanco_prova_e_vale_o_consolidado():
+    """CSN Mineração até 2024 / Irani desde 2022: patrimônio dos minoritários (2.03.09) = 0 no início e no fim."""
+    f = _fonte("ITR", 2026, {("BBBB3", "2026-04-01", "2026-06-30"): _dre(800.0, 70.0, 0.0, 0.0)},
+               bpp={("BBBB3", "", "2026-06-30"): {"2.03.09": 0.0}, ("BBBB3", "", "2026-03-31"): {"2.03.09": 0.0}})
+    info = {}
+    l = _linha([f], "BBBB3", "2026Q2", info)
+    assert l["net_income"] == 70 * MI and ("BBBB3", "2026Q2") in info["sem_minoritarios"]
+
+
+def test_sem_o_balanco_do_inicio_nao_ha_prova():
+    f = _fonte("ITR", 2026, {("BBBB3", "2026-04-01", "2026-06-30"): _dre(800.0, 70.0, 0.0, 0.0)},
+               bpp={("BBBB3", "", "2026-06-30"): {"2.03.09": 0.0}})
+    assert _linha([f], "BBBB3", "2026Q2")["net_income"] is None
+
+
+def test_aura_e_o_consolidado_do_comeco_ao_fim():
+    f = _fonte("ITR", 2026, {("AURA33", "2026-01-01", "2026-03-31"): _dre(500.0, 40.0, 0.0, 0.0),
+                             ("AURA33", "2026-04-01", "2026-06-30"): _dre(500.0, 45.0, 44.0, 1.0)})
+    assert _linha([f], "AURA33", "2026Q1")["net_income"] == 40 * MI
+    assert _linha([f], "AURA33", "2026Q2")["net_income"] == 45 * MI        # mesmo dividindo: uma definição só
+
+
+def test_rodada_de_3_anos_nao_apaga_o_lucro_do_ano_visto_so_como_comparacao():
+    """O trimestre de 2024 chega só como comparação dentro do ITR de 2025: vazio ali não pode ir por cima do
+    número que a carga de histórico achou no ITR original de 2024 — a coluna fica FORA da linha."""
+    k = ("AAAA3", "2024-01-01", "2024-03-31")
+    f = _fonte("ITR", 2025, {k: _dre(1000.0, 110.0, 0.0, 0.0),
+                             ("AAAA3", "2025-01-01", "2025-03-31"): _dre(1000.0, 110.0, 0.0, 0.0)})
+    l24, l25 = _linha([f], "AAAA3", "2024Q1"), _linha([f], "AAAA3", "2025Q1")
+    assert "net_income" not in l24 and l24["net_income_consolidated"] == 110 * MI
+    assert "net_income" in l25 and l25["net_income"] is None      # o ano da rodada: aí o vazio é a verdade
+
+
+def test_quarto_trimestre_sem_divisao_num_dos_lados_fica_vazio():
+    ano = _fonte("DFP", 2025, {("AAAA3", "2025-01-01", "2025-12-31"): _dre(4000.0, 440.0, 0.0, 0.0)},
+                 bpp={("AAAA3", "", "2025-12-31"): {"2.03.09": 900 * MI}})
+    nove = _fonte("ITR", 2025, {("AAAA3", "2025-01-01", "2025-09-30"): _dre(3000.0, 330.0, 300.0, 30.0)},
+                  bpp={("AAAA3", "", "2025-09-30"): {"2.03.09": 880 * MI}})
+    l = _linha([ano, nove], "AAAA3", "2025Q4")
+    assert l["net_income"] is None and l["net_income_consolidated"] == 110 * MI
+
+
+def test_divisao_que_nao_fecha():
+    """Gerdau 1S20 (comparação de 2021): 3.11 digitado com R$ 1 bi a mais → vale o 3.11.01 e vira aviso.
+    3.11.01 = 0 com minoritários ≠ 0 (CSN Mineração 3T25) → 3.11 − 3.11.02, a identidade do próprio formulário."""
+    assert q.lucro_controlador(531_897.0, 4_776.0, 1_536_673.0) == (531_897.0, "nao_fecha")
+    assert q.lucro_controlador(0.0, -317.0, 454_747.0) == (455_064.0, "identidade")
+    assert q.lucro_controlador(0.0, 0.0, 454_747.0) == (None, "sem_divisao")
+    assert q.lucro_controlador(100_000.0, 10_000.0, 110_400.0) == (100_000.0, "ok")      # R$ 0,4 mi de arredondamento
+    f = _fonte("ITR", 2026, {("CCCC3", "2026-01-01", "2026-03-31"): _dre(9000.0, 2000.0, 900.0, 150.0)})
+    avisos = q.avisos_do_lucro([f])
+    assert len(avisos) == 1 and avisos[0].startswith("CCCC3 2026-01-01→2026-03-31") and "usado o 3.11.01" in avisos[0]
+
+
+def test_linha_dos_acionistas_zerada_com_minoritarios_sai_da_identidade():
+    """Usiminas 1T23 (original E comparação): 3.11 = 544.076, 3.11.01 = 0, 3.11.02 = 69.944 → 474.132. Na CSN
+    Mineração 3T25 a mesma conta, na comparação, devolve EXATAMENTE o 3.11.01 da entrega original."""
+    f = _fonte("ITR", 2026, {("AAAA3", "2026-01-01", "2026-03-31"): _dre(1000.0, 544.076, 0.0, 69.944)})
+    l = _linha([f], "AAAA3", "2026Q1")
+    assert abs(l["net_income"] - 474_132.0) < 1e-6 and l["net_income_consolidated"] == 544.076 * MI
+
+
+def test_quem_so_entrega_o_individual_usa_o_3_11():
+    """A holding (Bradespar) só entrega o INDIVIDUAL: lá não existe divisão com minoritários — o 3.11 é o lucro."""
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        cab = ("CNPJ_CIA;DT_REFER;VERSAO;DENOM_CIA;CD_CVM;GRUPO_DFP;MOEDA;ESCALA_MOEDA;ORDEM_EXERC;DT_INI_EXERC;"
+               "DT_FIM_EXERC;CD_CONTA;DS_CONTA;VL_CONTA;ST_CONTA_FIXA\n")
+        lin = lambda cd, v: (f"03.847.461/0001-92;2026-03-31;1;HOLDING;1;DF Individual;REAL;MIL;ÚLTIMO;2026-01-01;"  # noqa: E731
+                             f"2026-03-31;{cd};x;{v};S\n")
+        z.writestr("itr_cia_aberta_DRE_ind_2026.csv", (cab + lin("3.01", 0) + lin("3.05", 350000) + lin("3.11", 343100)
+                                                        + lin("3.11.01", 0) + lin("3.11.02", 0)).encode("latin-1"))
+    buf.seek(0)
+    f = q.ler_zip(zipfile.ZipFile(buf), "ITR")
+    assert f["so_individual"] == {"BRAP4"}
+    contas = f["dre"][("BRAP4", "2026-01-01", "2026-03-31")]
+    m = q._met_dre(contas, "BRAP4", individual=True)
+    assert m["net_income"] == 343_100.0 and m["net_income_consolidated"] == 343_100.0
+    assert q.avisos_do_lucro([f]) == []

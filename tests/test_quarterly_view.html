@@ -5,7 +5,8 @@
        filed só DEPOIS do corte do modelo; dívida com o filed onde o modelo não tem o trimestre);
      · LTM (4 trimestres ou nada), estoque = último, taxa sem LTM; variação sobre base ≤ 0 não sai;
      · US$: fluxo e preço pela média, estoque pelo fim, razão intacta, trimestre sem câmbio some;
-     · calendário (apelidos VALE/GMEX/AURA33, relatório de produção fora), status da temporada;
+     · calendário (apelidos pelo cadastro único: VALE3→VALE, GMEX, AURA33; relatório de produção fora), status;
+     · lucro "not disclosed" (n.d.) quando o formulário não divide acionistas × minoritários — sem completar com o modelo;
      · números en-US, famílias comparáveis e as matrizes do Excel.
    Como rodar: servir o repo (config `dash`, porta 8123) e abrir /tests/test_quarterly_view.html. */
 const R=[], ok=(n,c,d='')=>R.push((c?'PASS':'FAIL')+' · '+n+(d?'  ['+d+']':''));
@@ -13,31 +14,33 @@ const near=(a,b)=>a!=null&&b!=null&&Math.abs(a-b)<1e-9;
 
 window.__RUN__=async function(){
   R.length=0;
+  new Function(await (await fetch('/company-registry.js?v='+Date.now())).text())();   // o cadastro único, como na página
   new Function(await (await fetch('/quarterly-view.js?v='+Date.now())).text())();
   const QV=window.QV;
 
   const boot={enabled:true,current_q:'2026Q3',from_q:'2022Q3',
     companies:[
       {ticker:'KLBN11',name:'Klabin',sector:'pulp_paper',base_ccy:'BRL',display_order:1,model:{cutoff_q:'2026Q1',first_q:'2013Q1'},filed_last:'2026Q2'},
-      {ticker:'VALE3',name:'Vale',sector:'mining',base_ccy:'USD',display_order:2,model:{cutoff_q:'2026Q2'},filed_last:'2026Q2'},
+      {ticker:'VALE',name:'Vale',sector:'mining',base_ccy:'USD',display_order:2,model:{cutoff_q:'2026Q2'},filed_last:'2026Q2'},
       {ticker:'TX',name:'Ternium',sector:'steel',base_ccy:'USD',display_order:3,model:{cutoff_q:'2026Q2'},filed_last:null}],
     series:[
       {company:'KLBN11',key:'revenue',std:'revenue',unit:'BRL_mn',ccy:'BRL',agg:'flow',label:'Net revenue',vals:{'2025Q1':5000,'2025Q2':5247.2,'2025Q3':5200,'2025Q4':5300,'2026Q1':5100}},
       {company:'KLBN11',key:'adj_ebitda',std:'adj_ebitda',unit:'BRL_mn',ccy:'BRL',agg:'flow',label:'Adjusted EBITDA',vals:{'2025Q1':1900,'2025Q2':2040.8,'2025Q3':2000,'2025Q4':2100,'2026Q1':1950}},
       {company:'KLBN11',key:'net_income',std:'net_income',unit:'BRL_mn',ccy:'BRL',agg:'flow',label:'Net income',vals:{'2025Q2':572,'2026Q1':277.2}},
       {company:'KLBN11',key:'net_debt',std:'net_debt',unit:'BRL_mn',ccy:'BRL',agg:'stock',label:'Net debt',vals:{'2025Q2':27951,'2026Q1':24032}},
-      {company:'VALE3',key:'revenue',std:'revenue',unit:'USD_mn',ccy:'USD',agg:'flow',vals:{'2025Q2':8804,'2026Q2':10498}},
-      {company:'VALE3',key:'net_income',std:'net_income',unit:'USD_mn',ccy:'USD',agg:'flow',vals:{'2026Q2':1375}},
+      {company:'VALE',key:'revenue',std:'revenue',unit:'USD_mn',ccy:'USD',agg:'flow',vals:{'2025Q2':8804,'2026Q2':10498}},
+      {company:'VALE',key:'net_income',std:'net_income',unit:'USD_mn',ccy:'USD',agg:'flow',vals:{'2026Q2':1375}},
       {company:'TX',key:'revenue',std:'revenue',unit:'USD_mn',ccy:'USD',agg:'flow',vals:{'2025Q2':3947,'2026Q2':4340}},
       {company:'TX',key:'net_income',std:'net_income',unit:'USD_mn',ccy:'USD',agg:'flow',vals:{'2026Q2':343}}],
     filed:[
-      {company:'KLBN11',q:'2026Q1',ccy:'BRL',rev:5100,ni:386.6,ebitda:1500,nd:24000},
+      {company:'KLBN11',q:'2025Q4',ccy:'BRL',rev:5300,ni:null,nic:420,ebitda:1550,nd:24500},
+      {company:'KLBN11',q:'2026Q1',ccy:'BRL',rev:5100,ni:386.6,nic:386.6,ebitda:1500,nd:24000},
       {company:'KLBN11',q:'2026Q2',ccy:'BRL',rev:5150.7,ni:390,ebitda:1600,nd:23900},
-      {company:'VALE3',q:'2026Q2',ccy:'BRL',rev:53000,ni:6900,ebitda:20000}],
+      {company:'VALE',q:'2026Q2',ccy:'BRL',rev:53000,ni:6900,ebitda:20000}],
     fx:{BRL:{'2025Q2':[5.6648,5.43],'2026Q1':[5.3,5.2],'2026Q2':[5.0494,5.1616]}},
     notes:[{company:'TX',q_from:'2023Q3',kind:'break',text:'Usiminas consolidated from 3Q23'}]};
-  const cos=QV.fromBoot(boot), K=cos.find(c=>c.ticker==='KLBN11'), V=cos.find(c=>c.ticker==='VALE3'), T=cos.find(c=>c.ticker==='TX');
-  ok('boot: empresas na ordem e notas na empresa certa', cos.map(c=>c.ticker).join()==='KLBN11,VALE3,TX' && T.notes.length===1 && K.notes.length===0);
+  const cos=QV.fromBoot(boot), K=cos.find(c=>c.ticker==='KLBN11'), V=cos.find(c=>c.ticker==='VALE'), T=cos.find(c=>c.ticker==='TX');
+  ok('boot: empresas na ordem e notas na empresa certa', cos.map(c=>c.ticker).join()==='KLBN11,VALE,TX' && T.notes.length===1 && K.notes.length===0);
 
   // ── fonte por métrica ──
   const rev=QV.pick(K,'revenue');
@@ -47,7 +50,9 @@ window.__RUN__=async function(){
   ok('EBITDA ajustado nunca usa o contábil da CVM', eb.vals['2026Q2']===undefined && eb.vals['2026Q1']===1950);
   const ni=QV.pick(K,'net_income');
   ok('lucro = CVM (386,6), não o do modelo (277,2)', ni.vals['2026Q1']===386.6 && ni.src['2026Q1']==='filed');
-  ok('lucro: trimestre sem filed cai no modelo', ni.vals['2025Q2']===572 && ni.src['2025Q2']==='model');
+  ok('lucro: com filed na moeda da empresa, NÃO completa com o modelo (seria outra definição)', ni.vals['2025Q2']===undefined && ni.src['2025Q2']===undefined);
+  ok('lucro: formulário sem a divisão → n.d., e nem o consolidado nem o modelo tomam o lugar', ni.src['2025Q4']==='nd' && ni.vals['2025Q4']===undefined);
+  ok('lucro: LTM não sai com um trimestre n.d. dentro', QV.ltm(ni.vals,'2026Q1','flow')===null);
   const nv=QV.pick(V,'net_income');
   ok('Vale: CVM em R$ × empresa em US$ → lucro do modelo', nv.vals['2026Q2']===1375 && nv.src['2026Q2']==='model' && nv.ccy==='USD');
   const rv=QV.pick(V,'revenue');
@@ -88,9 +93,13 @@ window.__RUN__=async function(){
   const ev=[{company:'VALE',title:'Vale 3Q26 results',start_date:'2026-10-23'},{company:'VALE',title:'Vale 3Q26 production report',start_date:'2026-10-15'},
             {company:'GMEX',title:'Grupo México 3Q26 earnings',start_date:'2026-10-28'},{company:'KLBN11.SA',title:'Klabin 3Q26 Earnings',start_date:'2026-08-01'}];
   const nx=QV.nextResults(ev,'2026-09-14');
-  ok('calendário: apelidos VALE→VALE3 e GMEX→GMEXICOB', nx.VALE3&&nx.VALE3.date==='2026-10-23' && nx.GMEXICOB&&nx.GMEXICOB.date==='2026-10-28');
-  ok('calendário: relatório de produção não conta; data passada fica fora', !nx.KLBN11 && !/production/.test(nx.VALE3.title));
+  ok('calendário: VALE é a Vale da página (o ticker do Stock Guide) e GMEX→GMEXICOB', nx.VALE&&nx.VALE.date==='2026-10-23' && nx.GMEXICOB&&nx.GMEXICOB.date==='2026-10-28');
+  ok('calendário: relatório de produção não conta; data passada fica fora', !nx.KLBN11 && !/production/.test(nx.VALE.title));
   ok('ticker com sufixo de bolsa normalizado', QV.normTicker('CMPC.SN')==='CMPC' && QV.normTicker('aura33')==='AUGO');
+  ok('regressão de 21/10: VALE3 (CVM, links velhos) e VALE3.SA chegam na Vale da página', QV.normTicker('VALE3')==='VALE' && QV.normTicker('VALE3.SA')==='VALE' && QV.normTicker('VALE')==='VALE');
+  const bakReg=window.IBBACo; window.IBBACo=undefined;
+  ok('sem o cadastro carregado, a lista de reserva dá o mesmo', QV.normTicker('VALE3')==='VALE' && QV.normTicker('AURA33.SA')==='AUGO' && QV.normTicker('KLBN11.SA')==='KLBN11');
+  window.IBBACo=bakReg;
   ok('temporada = trimestre mais recente entregue', QV.seasonQ(cos)==='2026Q2');
   ok('status: modelo no trimestre', QV.status(V,'2026Q2').kind==='model');
   ok('status: só filed → preliminary', QV.status(K,'2026Q2').kind==='filed');
@@ -108,14 +117,16 @@ window.__RUN__=async function(){
   ok('família NÃO junta tonelada com libra (cobre da Vale × Southern Copper)', QV.family('copper_usd_t')!==QV.family('copper_usd_lb'));
   ok('alavancagem negativa (caixa líquido) e volume sem casa decimal', QV.fmt(-0.2,'x')==='−0.2x' && QV.fmt(989,'volume')==='989' && QV.fmt(385.72,'volume')==='386');
   const met={series:[{company:'SUZB3',std:'realized_price',def:'pulp_hw_brl',vals:{}},{company:'KLBN11',std:'realized_price',def:'pulp_hw_brl',vals:{}},
-    {company:'CMPC',std:'realized_price',def:'pulp_hw_usd',vals:{}},{company:'VALE3',std:'realized_price',def:'nickel_usd_t',vals:{}}]};
+    {company:'CMPC',std:'realized_price',def:'pulp_hw_usd',vals:{}},{company:'VALE',std:'realized_price',def:'nickel_usd_t',vals:{}}]};
   const cg=QV.compareGroups(met,'realized_price');
   ok('comparação só com família presente em 2+ empresas', Object.keys(cg).join()==='pulp_hw' && cg.pulp_hw.length===3);
 
   // ── Excel ──
   const ax=QV.aoaCompany(K);
   ok('Excel da empresa: trimestres do histórico inteiro no cabeçalho', ax[0][0]==='Series' && ax[0].includes('1Q25') && ax[0].includes('2Q26'));
-  ok('Excel da empresa: linhas do filed marcadas', ax.some(r=>r[0]==='Net income — as filed' && r[2]==='As filed (CVM/SEC)'));
+  ok('Excel da empresa: linhas do filed marcadas', ax.some(r=>r[0]==='Net income to shareholders — as filed' && r[2]==='As filed (CVM/SEC)'));
+  const axNi=ax.find(r=>r[0]==='Net income to shareholders — as filed'), i4=ax[0].indexOf('4Q25');
+  ok('Excel da empresa: n.d. no lucro dos acionistas e o consolidado na linha de baixo', axNi[i4]==='n.d.' && ax.some(r=>r[0]==='Net income incl. minorities (consolidated) — as filed' && r[i4]===420));
   ok('Excel da empresa: notas no fim', QV.aoaCompany(T).some(r=>r[2]==='Usiminas consolidated from 3Q23'));
   const ac=QV.aoaCompare([{company:'KLBN11',name:'Klabin',vals:{'2025Q2':1,'2026Q2':2}}],'Net revenue','BRL_mn');
   ok('Excel da comparação: empresas × trimestres', ac[0][0]==='Net revenue (R$ mn)' && ac[0].length===6 && ac[1][0]==='Klabin' && ac[1][5]===2);
@@ -130,8 +141,8 @@ window.__RUN__=async function(){
   ok('Level devolve a série como está', QV.transform(tv,'lvl')===tv);
   const lb={vals:{'2026Q2':6.4055},unit:'USD/lb'};
   ok('libra → tonelada é conversão exata; sem fator conhecido devolve null', near(QV.convert(lb,'USD/t').vals['2026Q2'],6.4055*2204.62262) && QV.convert(lb,'USD/t').unit==='USD/t' && QV.convert(lb,'BRL/t')===null && QV.convert(lb,'USD/lb')===lb);
-  const met2={series:[{company:'VALE3',std:'realized_price',def:'iron_ore_fines_usd',vals:{}},{company:'CMIN3',std:'realized_price',def:'iron_ore_brl',vals:{}},
-    {company:'SCCO',std:'realized_price',def:'copper_usd_lb',vals:{}},{company:'VALE3',std:'realized_price',def:'copper_usd_t',vals:{}},{company:'AUGO',std:'realized_price',def:'gold_geo_usd_oz',vals:{}}]};
+  const met2={series:[{company:'VALE',std:'realized_price',def:'iron_ore_fines_usd',vals:{}},{company:'CMIN3',std:'realized_price',def:'iron_ore_brl',vals:{}},
+    {company:'SCCO',std:'realized_price',def:'copper_usd_lb',vals:{}},{company:'VALE',std:'realized_price',def:'copper_usd_t',vals:{}},{company:'AUGO',std:'realized_price',def:'gold_geo_usd_oz',vals:{}}]};
   const rg=QV.relatedGroups(met2,'realized_price');
   ok('parentes: minério junta fines (Vale) com CFR/FOB (CMIN); cobre junta t e lb com conversão; ouro sozinho fica fora', Object.keys(rg).sort().join()==='copper_price,iron_ore_price' && rg.iron_ore_price.length===2 && QV.RELATED.copper_price.to==='USD/t');
   ok('a família estrita continua separando o que os parentes juntam', Object.keys(QV.compareGroups(met2,'realized_price')).length===0);
@@ -160,9 +171,10 @@ window.__RUN__=async function(){
   ok('todo preço realizado com índice aponta para um índice que existe', Object.values(QV.BENCH_FOR).every(c=>!!QV.BENCH[c]));
 
   // ── endereço do Build ──
-  const lay=[{co:'VALE3',key:'px.fines',tf:'lvl',ax:'L',ty:'line'},{co:null,key:'@IRON_ORE_62',tf:'lvl',ax:'L',ty:'line'},{co:'SCCO',key:'ue.cash_margin',tf:'yoy',ax:'R',ty:'bar'}];
+  const lay=[{co:'VALE',key:'px.fines',tf:'lvl',ax:'L',ty:'line'},{co:null,key:'@IRON_ORE_62',tf:'lvl',ax:'L',ty:'line'},{co:'SCCO',key:'ue.cash_margin',tf:'yoy',ax:'R',ty:'bar'}];
   const enc=QV.encodeLayers(lay);
-  ok('endereço do Build: ida e volta', enc==='VALE3:px.fines:lvl:L:line~:@IRON_ORE_62:lvl:L:line~SCCO:ue.cash_margin:yoy:R:bar' && JSON.stringify(QV.decodeLayers(enc))===JSON.stringify(lay));
+  ok('endereço do Build: link copiado antes de 21/10 (VALE3) abre a Vale de hoje', QV.decodeLayers('VALE3:px.fines:lvl:L:line')[0].co==='VALE');
+  ok('endereço do Build: ida e volta', enc==='VALE:px.fines:lvl:L:line~:@IRON_ORE_62:lvl:L:line~SCCO:ue.cash_margin:yoy:R:bar' && JSON.stringify(QV.decodeLayers(enc))===JSON.stringify(lay));
   ok('endereço estragado não derruba: camada sem série sai, valor desconhecido vira padrão', QV.decodeLayers('VALE3::yoy~X:k:zzz:Q:pie').length===1 && QV.decodeLayers('X:k:zzz:Q:pie')[0].tf==='lvl' && QV.decodeLayers('X:k:zzz:Q:pie')[0].ty==='line');
   const as=QV.aoaSeries([{label:'A',unit:'USD/t',vals:{'2026Q1':1,'2026Q2':2},calc:true},{label:'B',unit:'USD/t',vals:{'2025Q4':5},bench:true}],'T');
   ok('Excel de séries: histórico inteiro e a fonte de cada linha', as[0].length===6 && as[1][2]==='Itaú BBA calculation' && /Free benchmark/.test(as[2][2]) && as[2][3]===5 && as[1][5]===2);
